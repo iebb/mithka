@@ -391,7 +391,9 @@ class _UnreadChatSummaryViewState extends State<UnreadChatSummaryView> {
                   filled: false,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const AiSettingsView(),
+                      builder: (_) => const SettingsCloudSyncScope.outsideMenu(
+                        child: AiSettingsView(),
+                      ),
                     ),
                   ),
                 ),

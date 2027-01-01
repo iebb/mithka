@@ -208,35 +208,38 @@ class _SettingsViewState extends State<SettingsView> {
         ? const <_SettingsDestination>[]
         : _searchMatches(context, destinations, query);
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        if (defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.iOS)
-          const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-              _searchFocusNode.requestFocus
-        else
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-              _searchFocusNode.requestFocus,
-      },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final size = constraints.biggest;
-          final useSplit = size.isFinite && usesAdaptiveSplitLayout(size);
-          if (useSplit) {
-            return _splitSettings(
+    return SettingsCloudSyncScope(
+      allow: true,
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          if (defaultTargetPlatform == TargetPlatform.macOS ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                _searchFocusNode.requestFocus
+          else
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                _searchFocusNode.requestFocus,
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            final useSplit = size.isFinite && usesAdaptiveSplitLayout(size);
+            if (useSplit) {
+              return _splitSettings(
+                context,
+                destinations: destinations,
+                query: query,
+                matches: matches,
+              );
+            }
+            return _compactSettings(
               context,
               destinations: destinations,
               query: query,
               matches: matches,
             );
-          }
-          return _compactSettings(
-            context,
-            destinations: destinations,
-            query: query,
-            matches: matches,
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -855,8 +858,11 @@ class _SettingsViewState extends State<SettingsView> {
         container: true,
         child: Navigator(
           onGenerateRoute: (_) => MaterialPageRoute<void>(
-            builder: (_) => SettingsSplitPaneScope(
-              child: (chosen.splitDestination ?? chosen.destination)(),
+            builder: (_) => SettingsCloudSyncScope(
+              allow: true,
+              child: SettingsSplitPaneScope(
+                child: (chosen.splitDestination ?? chosen.destination)(),
+              ),
             ),
           ),
         ),
@@ -890,6 +896,9 @@ class _SettingsViewState extends State<SettingsView> {
       key: const ValueKey('settings-split-placeholder'),
       title: titleKey,
       showBackButton: false,
+      // The placeholder asks for a section; it is not a settings page, and a
+      // push here would land on the window's outer navigator, not the pane.
+      showCloudSyncEntry: false,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.section),
@@ -1428,7 +1437,12 @@ class _SettingsViewState extends State<SettingsView> {
     BuildContext? context,
   }) {
     Navigator.of(context ?? this.context).push(
-      AppPageRoute<void>(pageBuilder: (_, _, _) => destination.destination()),
+      AppPageRoute<void>(
+        pageBuilder: (_, _, _) => SettingsCloudSyncScope(
+          allow: true,
+          child: destination.destination(),
+        ),
+      ),
     );
   }
 

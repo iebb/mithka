@@ -910,9 +910,10 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
       displayTitle: AppStringKeys.searchTabFiles,
       showBackButton: false,
     ),
-    DesktopUtilityWindowKind.stickerFinder => const ChatStickerPacksView(
-      showBackButton: false,
-    ),
+    DesktopUtilityWindowKind.stickerFinder =>
+      const SettingsCloudSyncScope.outsideMenu(
+        child: ChatStickerPacksView(showBackButton: false),
+      ),
     DesktopUtilityWindowKind.videos => SharedMediaView(
       chatId: 0,
       title: widget.arguments.title,
@@ -927,14 +928,19 @@ class _DesktopUtilityWindowAppState extends State<DesktopUtilityWindowApp>
           .asNameMap()[widget.arguments.initialSearchTab],
       showBackButton: false,
     ),
-    DesktopUtilityWindowKind.editProfile => const EditProfileView(
-      showBackButton: false,
-    ),
-    DesktopUtilityWindowKind.businessProfile => const BusinessSettingsView(),
-    DesktopUtilityWindowKind.settings => SettingsView(
-      showBackButton: false,
-      allowSessionLifecycleActions: false,
-      initialCategoryId: widget.arguments.initialSettingsCategoryId,
+    DesktopUtilityWindowKind.editProfile =>
+      const SettingsCloudSyncScope.outsideMenu(
+        child: EditProfileView(showBackButton: false),
+      ),
+    DesktopUtilityWindowKind.businessProfile =>
+      const SettingsCloudSyncScope.outsideMenu(child: BusinessSettingsView()),
+    DesktopUtilityWindowKind.settings => SettingsCloudSyncScope(
+      allow: true,
+      child: SettingsView(
+        showBackButton: false,
+        allowSessionLifecycleActions: false,
+        initialCategoryId: widget.arguments.initialSettingsCategoryId,
+      ),
     ),
     DesktopUtilityWindowKind.chatInfo => ChatInfoView(
       chatId: widget.arguments.chatId!,

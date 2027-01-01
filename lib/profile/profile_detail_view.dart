@@ -714,15 +714,20 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     if (!_isMe) return;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => const EditProfileView(openAvatarPicker: true),
+        builder: (_) => const SettingsCloudSyncScope.outsideMenu(
+          child: EditProfileView(openAvatarPicker: true),
+        ),
       ),
     );
   }
 
   Future<void> _openEditProfile() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const EditProfileView()));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            const SettingsCloudSyncScope.outsideMenu(child: EditProfileView()),
+      ),
+    );
     if (mounted) await _load();
   }
 

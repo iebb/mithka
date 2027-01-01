@@ -762,7 +762,10 @@ class _ProxyViewState extends State<ProxyView> {
     // the client as soon as its parameters land.
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ProxyEditView(allowOfflineSave: !_clientReady),
+        builder: (_) => inheritSettingsCloudSync(
+          context,
+          ProxyEditView(allowOfflineSave: !_clientReady),
+        ),
       ),
     );
     if (added == true) unawaited(_load());
