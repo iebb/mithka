@@ -60,6 +60,14 @@ class AndroidUpdateCancellation {
 /// Prefix every downloaded update package (and its `.part`) shares.
 const String updateFilePrefix = 'mithka-update-';
 
+/// APKs already handed to the system installer in this process.
+///
+/// PackageInstaller can read their content URIs asynchronously after the user
+/// returns to the app (Recents, split-screen, or an update-channel change), so
+/// in-process prune sweeps keep them until the process exits; the next launch
+/// prunes leftovers normally.
+final Set<String> _handedOffPackages = <String>{};
+
 /// Deletes update packages left behind by earlier versions.
 ///
 /// Every build downloaded its APK as `mithka-update-<asset name>` and nothing
@@ -67,7 +75,7 @@ const String updateFilePrefix = 'mithka-update-';
 /// plus a `.part` for every download the user backed out of. The check runs
 /// before anything is downloaded, so nothing in flight can be swept away;
 /// [keep] names the file the caller is about to write, for the prune that runs
-/// at the start of a download.
+/// at the start of a download. Files in [_handedOffPackages] are also kept.
 Future<void> pruneDownloadedUpdates({
   Directory? destination,
   String? keep,
@@ -78,7 +86,11 @@ Future<void> pruneDownloadedUpdates({
   } catch (_) {
     return;
   }
-  final protected = keep == null ? const <String>{} : {keep, '$keep.part'};
+  final protected = <String>{..._handedOffPackages};
+  if (keep != null) {
+    protected.add(keep);
+    protected.add('$keep.part');
+  }
   try {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
@@ -381,7 +393,10 @@ class AndroidUpdateCancellationException implements Exception {
 /// tears down both the provider and the task before PackageInstaller can read
 /// the package. Android itself kills and replaces this process when the
 /// install completes. A refused handoff (no handler, or a declined install
-/// permission) returns false and likewise leaves the app running.
+/// permission) returns false and likewise leaves the app running. Once the
+/// installer accepts the package, [path] is protected from in-process prune
+/// sweeps (including a later channel-change cancel or update check) while the
+/// external installer may still be reading it.
 typedef UpdateInstallerHandoff =
     Future<bool> Function(
       BuildContext context,
@@ -394,7 +409,9 @@ Future<bool> handOffUpdateToInstaller(
   String path, {
   UpdateInstallerHandoff open = openDownloadedFile,
 }) async {
-  return open(context, path, mimeType: apkMime);
+  final handedOff = await open(context, path, mimeType: apkMime);
+  if (handedOff) _handedOffPackages.add(path);
+  return handedOff;
 }
 
 /// Fetches the release's `SHA256SUMS` and returns the digest for [name].
