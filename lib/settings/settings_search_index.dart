@@ -20,6 +20,8 @@ import '../platform/adaptive_platform.dart';
 import '../platform/ohos_support.dart';
 import 'appearance/app_icon_controller.dart';
 import 'appearance/appearance_view.dart';
+import 'network_proxy/proxy_auto_controller.dart';
+import 'network_proxy/proxy_view.dart';
 import 'video_playback_settings_view.dart';
 
 /// Platform gates shared with the pages that render the rows: a search hit
@@ -31,6 +33,12 @@ bool _android(TargetPlatform platform) => platform == TargetPlatform.android;
 bool _appIconPicker(TargetPlatform platform) =>
     appIconPickerAvailableForPlatform(platform);
 bool _tosGuarded(TargetPlatform _) => allowTelegramTosViolations;
+bool _autoProxyByNetwork(TargetPlatform platform) =>
+    ProxyAutoController.autoProxyByNetworkSupportedFor(
+      platform,
+      ohos: isOhosTarget,
+    );
+Widget _proxySettings() => const ProxyView();
 
 class SettingsSearchEntry {
   const SettingsSearchEntry({
@@ -547,5 +555,24 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     destinationId: 'mithka-advanced',
     searchTerms: ['experimental', 'kept messages', 'ghost mode'],
     available: _tosGuarded,
+  ),
+  SettingsSearchEntry(
+    titleKey: AppStringKeys.proxyPreferIpv6,
+    destinationId: 'mithka-proxy',
+    searchTerms: ['proxy', 'ipv6', 'address'],
+    open: _proxySettings,
+  ),
+  SettingsSearchEntry(
+    titleKey: AppStringKeys.proxyReconnectInterval,
+    destinationId: 'mithka-proxy',
+    searchTerms: ['proxy', 'reconnect', 'interval', 'retry', 'redial'],
+    open: _proxySettings,
+  ),
+  SettingsSearchEntry(
+    titleKey: AppStringKeys.proxyAutoSection,
+    destinationId: 'mithka-proxy',
+    searchTerms: ['proxy', 'auto', 'network', 'wifi', 'vpn', 'mobile data'],
+    open: _proxySettings,
+    available: _autoProxyByNetwork,
   ),
 ];

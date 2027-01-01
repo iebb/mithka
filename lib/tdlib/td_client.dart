@@ -448,6 +448,10 @@ class TdClient {
   Future<void> _unknownAccountImports = Future<void>.value();
   final Set<int> _proxyAppliedClients = {};
   final Map<int, Object> _proxyChanges = {};
+  final Map<int, Future<void>> _proxyApplyQueue = {};
+  final Map<int, Future<void>> _pendingSavedProxyApply = {};
+  final Set<int> _savedProxyRerunRequested = {};
+  final Map<int, String> _lastNetworkTypeSent = {};
   final Set<int> _systemProxyFailed = {};
 
   bool systemProxyUnavailable(int clientId) =>
@@ -539,6 +543,18 @@ class TdClient {
   /// Every client currently registered, for callers that need to ask each
   /// account something rather than only the active one.
   Iterable<int> get registeredClientIds => _slotForClient.keys;
+
+  /// Concrete TDLib client ids that own parameters and are not Bot API
+  /// backends — auto-proxy decisions apply to these clients.
+  Iterable<int> get proxyManagedClientIds sync* {
+    for (final entry in _slotForClient.entries) {
+      if (!_botApiAccountForSlot.containsKey(entry.key) &&
+          _parametersSent.contains(entry.value)) {
+        yield entry.value;
+      }
+    }
+  }
+
   Map<String, dynamic>? get latestChatFoldersUpdate =>
       _latestChatFoldersByClient[_activeClientId];
   Map<String, dynamic>? latestChatFoldersUpdateForClient(int clientId) =>
@@ -2753,18 +2769,74 @@ class TdClient {
         ProxyConfig.mode(_prefs) != ProxyMode.system) {
       return;
     }
-    for (final id in _parametersSent) {
+    for (final id in _parametersSent.toList()) {
       if (_slotForClient.containsKey(id) &&
           !_botApiBackendForClient.containsKey(id)) {
-        unawaited(_applySavedProxyToClient(id).catchError((Object _) {}));
+        // Coalesce repeated refreshes: one running apply plus one trailing
+        // re-run when another network change lands mid-apply.
+        final inFlight = _pendingSavedProxyApply[id];
+        if (inFlight != null) {
+          if (_savedProxyRerunRequested.add(id)) {
+            unawaited(
+              inFlight.whenComplete(() {
+                _savedProxyRerunRequested.remove(id);
+                _enqueueSavedProxyApply(id);
+              }),
+            );
+          }
+          continue;
+        }
+        _enqueueSavedProxyApply(id);
       }
     }
+  }
+
+  void _enqueueSavedProxyApply(int clientId) {
+    if (isShuttingDown) return;
+    late final Future<void> future;
+    future = _applySavedProxyToClient(clientId)
+        .catchError((Object _) {})
+        .whenComplete(() {
+          if (identical(_pendingSavedProxyApply[clientId], future)) {
+            _pendingSavedProxyApply.remove(clientId);
+          }
+        });
+    _pendingSavedProxyApply[clientId] = future;
   }
 
   Future<void> selectSystemProxy(int clientId) =>
       _applySavedProxyToClient(clientId, explicitSystem: true);
 
+  /// Serializes proxy applies per client so overlapping redials, auto-proxy
+  /// toggles and manual edits never run concurrent getProxies/addProxy/
+  /// enableProxy/disableProxy sequences on the same TDLib client.
+  Future<void> _serializeProxyApply(
+    int clientId,
+    Future<void> Function() body,
+  ) {
+    final previous = _proxyApplyQueue[clientId] ?? Future<void>.value();
+    final next = previous.catchError((Object _) {}).then((_) => body());
+    final tail = next.catchError((Object _) {});
+    _proxyApplyQueue[clientId] = tail;
+    return next.whenComplete(() {
+      if (identical(_proxyApplyQueue[clientId], tail)) {
+        _proxyApplyQueue.remove(clientId);
+      }
+    });
+  }
+
   Future<void> _applySavedProxyToClient(
+    int clientId, {
+    bool explicitSystem = false,
+  }) {
+    return _serializeProxyApply(
+      clientId,
+      () =>
+          _applySavedProxyToClientNow(clientId, explicitSystem: explicitSystem),
+    );
+  }
+
+  Future<void> _applySavedProxyToClientNow(
     int clientId, {
     bool explicitSystem = false,
   }) async {
@@ -2809,10 +2881,17 @@ class TdClient {
       await queryTo({'@type': 'disableProxy'}, clientId);
       return;
     }
-    await _applyProxyConfigToClient(config, clientId);
+    await _applyProxyConfigToClientNow(config, clientId);
   }
 
-  Future<void> _applyProxyConfigToClient(
+  Future<void> _applyProxyConfigToClient(ProxyConfig config, int clientId) {
+    return _serializeProxyApply(
+      clientId,
+      () => _applyProxyConfigToClientNow(config, clientId),
+    );
+  }
+
+  Future<void> _applyProxyConfigToClientNow(
     ProxyConfig config,
     int clientId,
   ) async {
@@ -2898,31 +2977,61 @@ class TdClient {
   String? get activeConnectionState =>
       _latestConnectionStateByClient[_activeClientId]?.obj('state')?.type;
 
-  /// Makes TDLib drop every connection it holds and dial again.
+  /// Makes TDLib re-dial after a network change.
   ///
   /// TDLib retries a failed socket on its own, but one orphaned by a network
   /// change can sit in a long backoff, which reads as "the app never
-  /// reconnects after Wi-Fi or a VPN came back". `setNetworkType` is the
-  /// documented reset: `none` closes the current connections, and the real
-  /// type immediately after brings the client back online with fresh ones.
-  void refreshNetwork() {
+  /// reconnects after Wi-Fi or a VPN came back". `StateManager::on_network`
+  /// increments `network_generation` on every `setNetworkType` and closes
+  /// old-generation sessions — so ONE request carrying the real network type
+  /// reopens connections cleanly. Sending a fake `networkTypeNone` pulse
+  /// first flips the client offline and causes redundant reconnect churn
+  /// (and proxy disable/restore races on Wi-Fi toggles).
+  ///
+  /// [networkType] defaults to `networkTypeOther`; `networkTypeNone` is sent
+  /// ONLY when [hasNetwork] is false. Non-forced automatic refreshes that
+  /// repeat the same network type within [autoNetworkRefreshDedupeWindow] are
+  /// skipped; manual `reconnectNow` passes [force] = true.
+  void refreshNetwork({
+    String networkType = 'networkTypeOther',
+    bool hasNetwork = true,
+    bool force = false,
+  }) {
     if (_isShuttingDown || _shutdownComplete) return;
+    final effectiveType = hasNetwork
+        ? (networkType == 'networkTypeNone' ? 'networkTypeOther' : networkType)
+        : 'networkTypeNone';
+    final now = DateTime.now();
     final clients = _clientForSlot.values.toSet();
     for (final clientId in clients) {
       final slot = _slotForClient[clientId];
       // A Bot API account talks HTTPS per request and has no TDLib connection
       // to reset.
       if (slot == null || isBotApiSlot(slot)) continue;
+      final lastAt = _lastNetworkRefreshAt[clientId];
+      if (!force &&
+          hasNetwork &&
+          _lastNetworkTypeSent[clientId] == effectiveType &&
+          lastAt != null &&
+          now.difference(lastAt) < autoNetworkRefreshDedupeWindow) {
+        continue;
+      }
+      _lastNetworkTypeSent[clientId] = effectiveType;
+      _lastNetworkRefreshAt[clientId] = now;
       sendTo({
         '@type': 'setNetworkType',
-        'type': const {'@type': 'networkTypeNone'},
-      }, clientId);
-      sendTo({
-        '@type': 'setNetworkType',
-        'type': const {'@type': 'networkTypeOther'},
+        'type': {'@type': effectiveType},
       }, clientId);
     }
+    debugPrint(
+      '🌐 [Mithka] network refresh: type=$effectiveType force=$force clients=${clients.length}',
+    );
   }
+
+  /// Minimum spacing between automatic refreshes repeating the same bearer
+  /// while no real interface change requires another redial.
+  static const Duration autoNetworkRefreshDedupeWindow = Duration(seconds: 5);
+  final Map<int, DateTime> _lastNetworkRefreshAt = {};
 
   /// Fire-and-forget request to the active account.
   void send(Map<String, dynamic> request) {

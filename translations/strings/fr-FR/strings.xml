@@ -4979,4 +4979,19 @@
     <string name="webLoginPickCode">Quel code affiche le site web ?</string>
     <string name="webLoginSharePhone">Partager mon numéro de téléphone</string>
     <string name="webLoginUnverifiedApp">une application non vérifiée</string>
+    <string name="proxyAutoConditionHint">Sur les réseaux activés, le proxy se coupe automatiquement et revient en quittant le réseau.</string>
+    <string name="proxyAutoConditionMobile">Données mobiles</string>
+    <string name="proxyAutoConditionVpn">VPN</string>
+    <string name="proxyAutoConditionWifi">Wi-Fi</string>
+    <string name="proxyAutoSection">Proxy automatique selon le réseau</string>
+    <string name="proxyEnabled">Activer le proxy</string>
+    <string name="proxyModeSection">Mode de proxy</string>
+    <string name="proxyReconnectCountdown">Reconnexion automatique dans {value1} s</string>
+    <string name="proxyReconnectInterval">Intervalle de reconnexion</string>
+    <string name="proxyReconnectIntervalValue">{value1} s</string>
+    <string name="proxyReconnectNow">Reconnecter</string>
+    <string name="proxyReconnectSection">Reconnexion automatique</string>
+    <string name="proxySavedSection">Proxys enregistrés</string>
+    <string name="proxyStatusNotConnected">Non connecté</string>
+    <string name="proxyStatusViaProxy">Connecté via proxy</string>
 </resources>

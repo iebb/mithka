@@ -4890,4 +4890,19 @@
     <string name="webLoginPickCode">웹사이트에 어떤 코드가 표시되나요?</string>
     <string name="webLoginSharePhone">내 전화번호 공유</string>
     <string name="webLoginUnverifiedApp">확인되지 않은 앱</string>
+    <string name="proxyAutoConditionHint">켜둔 네트워크에서는 프록시가 자동으로 꺼지고, 벗어나면 다시 켜집니다.</string>
+    <string name="proxyAutoConditionMobile">모바일 데이터</string>
+    <string name="proxyAutoConditionVpn">VPN</string>
+    <string name="proxyAutoConditionWifi">Wi-Fi</string>
+    <string name="proxyAutoSection">네트워크별 프록시 자동 전환</string>
+    <string name="proxyEnabled">프록시 사용</string>
+    <string name="proxyModeSection">프록시 모드</string>
+    <string name="proxyReconnectCountdown">{value1}秒 후 자동 재연결</string>
+    <string name="proxyReconnectInterval">재연결 간격</string>
+    <string name="proxyReconnectIntervalValue">{value1}초</string>
+    <string name="proxyReconnectNow">지금 다시 연결</string>
+    <string name="proxyReconnectSection">자동 재연결</string>
+    <string name="proxySavedSection">저장된 프록시</string>
+    <string name="proxyStatusNotConnected">연결되지 않음</string>
+    <string name="proxyStatusViaProxy">프록시를 통해 연결됨</string>
 </resources>

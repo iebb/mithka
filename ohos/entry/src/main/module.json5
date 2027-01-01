@@ -59,6 +59,9 @@
         "name": "ohos.permission.INTERNET"
       },
       {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
         // Voice notes (AVRecorder). Pickers and the system camera need no
         // permission: they only hand over what the user chose.
         "name": "ohos.permission.MICROPHONE",

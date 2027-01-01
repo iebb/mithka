@@ -773,5 +773,7 @@ class HeroAppIcons {
   static const volumeHigh = AppIconData(HeroiconsOutline.speakerWave);
   static const volumeXmark = AppIconData(HeroiconsOutline.speakerXMark);
   static const wandMagicSparkles = AppIconData(HeroiconsOutline.sparkles);
+  static const wifi = AppIconData(HeroiconsOutline.wifi);
+  static const signal = AppIconData(HeroiconsOutline.signal);
   static const xmark = AppIconData(HeroiconsOutline.xMark);
 }

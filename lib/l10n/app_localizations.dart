@@ -6261,6 +6261,21 @@ abstract final class AppStringKeys {
   static const webLoginPickCode = 'webLoginPickCode';
   static const webLoginSharePhone = 'webLoginSharePhone';
   static const webLoginUnverifiedApp = 'webLoginUnverifiedApp';
+  static const proxyAutoConditionHint = 'proxyAutoConditionHint';
+  static const proxyAutoConditionMobile = 'proxyAutoConditionMobile';
+  static const proxyAutoConditionVpn = 'proxyAutoConditionVpn';
+  static const proxyAutoConditionWifi = 'proxyAutoConditionWifi';
+  static const proxyAutoSection = 'proxyAutoSection';
+  static const proxyEnabled = 'proxyEnabled';
+  static const proxyModeSection = 'proxyModeSection';
+  static const proxyReconnectCountdown = 'proxyReconnectCountdown';
+  static const proxyReconnectInterval = 'proxyReconnectInterval';
+  static const proxyReconnectIntervalValue = 'proxyReconnectIntervalValue';
+  static const proxyReconnectNow = 'proxyReconnectNow';
+  static const proxyReconnectSection = 'proxyReconnectSection';
+  static const proxySavedSection = 'proxySavedSection';
+  static const proxyStatusNotConnected = 'proxyStatusNotConnected';
+  static const proxyStatusViaProxy = 'proxyStatusViaProxy';
 }
 
 abstract final class AppStrings {
