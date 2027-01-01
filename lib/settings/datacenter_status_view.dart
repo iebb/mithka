@@ -115,6 +115,7 @@ class DatacenterStatusView extends StatefulWidget {
     this.proxyQuery,
     this.activeSlot,
     this.activeSlotChanges,
+    this.connectionUpdates,
   });
 
   /// Injected by tests; production rides the process-wide shared controller.
@@ -130,6 +131,12 @@ class DatacenterStatusView extends StatefulWidget {
 
   final int Function()? activeSlot;
   final Stream<int>? activeSlotChanges;
+
+  /// Connection-state updates from TDLib (public `updatesOf` API). A transition
+  /// — e.g. a proxy being enabled — closes the probe gate immediately, before
+  /// `getProxies` answers. Defaults to the shared client's stream in
+  /// production; empty when a test controller is injected.
+  final Stream<Map<String, dynamic>>? connectionUpdates;
 
   @override
   State<DatacenterStatusView> createState() => _DatacenterStatusViewState();
@@ -151,8 +158,20 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
       widget.activeSlot ?? (() => TdClient.shared.activeSlot);
 
   StreamSubscription<int>? _slotSub;
+  StreamSubscription<Map<String, dynamic>>? _connectionSub;
+  late final Stream<Map<String, dynamic>> _connectionUpdates =
+      widget.connectionUpdates ??
+      (widget.proxyStatus == null
+          ? TdClient.shared.updatesOf('updateConnectionState')
+          : const Stream<Map<String, dynamic>>.empty());
   Timer? _retryTimer;
   int _gateGeneration = 0;
+
+  /// Whether a `getProxies` re-read for the gate is in flight. While one is,
+  /// further triggers coalesce into a single queued re-read
+  /// [_proxyGateRefreshAgain] instead of stacking concurrent queries.
+  bool _proxyGateRefreshInFlight = false;
+  bool _proxyGateRefreshAgain = false;
 
   /// The probe dials the production datacenter addresses directly, around
   /// any configured proxy. While a proxy is on, the page must not send those
@@ -178,6 +197,7 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
             ? TdClient.shared.subscribeActiveSlotChanges()
             : const Stream<int>.empty());
     _slotSub = slotChanges.listen(_onSlotChanged);
+    _connectionSub = _connectionUpdates.listen(_onConnectionUpdate);
     unawaited(_refreshProxyGate());
   }
 
@@ -190,6 +210,7 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
     _controller.allowProbes(false);
     _controller.removeListener(_onStatus);
     _proxyStatus.removeListener(_onProxyStatus);
+    _connectionSub?.cancel();
     _slotSub?.cancel();
     super.dispose();
   }
@@ -206,6 +227,17 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
     unawaited(_refreshProxyGate());
   }
 
+  /// A TDLib connection-state transition (e.g. a proxy being enabled or
+  /// disabled) arrived. Close the probe gate immediately — before awaiting
+  /// `getProxies` — so a batch already in flight cannot start further direct
+  /// handshakes after the proxy is active. Then re-read the proxy list to
+  /// confirm the new state.
+  void _onConnectionUpdate(Map<String, dynamic> _) {
+    if (!mounted) return;
+    _applyProxyState(known: false, enabled: _proxyEnabled);
+    unawaited(_refreshProxyGate());
+  }
+
   void _onSlotChanged(int slot) {
     if (!mounted) return;
     _applyProxyState(known: false, enabled: false);
@@ -213,23 +245,44 @@ class _DatacenterStatusViewState extends State<DatacenterStatusView> {
   }
 
   Future<void> _refreshProxyGate() async {
-    final generation = ++_gateGeneration;
-    final slot = _activeSlotOf();
-    final enabled = await _readEnabledProxy(slot);
-    if (!mounted || generation != _gateGeneration || _activeSlotOf() != slot) {
+    // Coalesce overlapping triggers: only one getProxies re-read is ever in
+    // flight; further triggers queue a single re-read once it completes.
+    if (_proxyGateRefreshInFlight) {
+      _proxyGateRefreshAgain = true;
       return;
     }
-    if (enabled == null) {
-      // A failed read never claims "no proxy". If a read is still pending
-      // upstream notification (a failed first read can produce the same
-      // snapshot as a later empty list), retry while this page stays open.
-      _applyProxyState(known: false, enabled: _proxyEnabled);
-      _scheduleRetry();
-      return;
+    _proxyGateRefreshInFlight = true;
+    try {
+      // Close the gate synchronously on every (re)trigger, before any await,
+      // so a proxy transition can never leave the probe open while getProxies
+      // is in flight.
+      if (mounted) _applyProxyState(known: false, enabled: _proxyEnabled);
+      final generation = ++_gateGeneration;
+      final slot = _activeSlotOf();
+      final enabled = await _readEnabledProxy(slot);
+      if (!mounted ||
+          generation != _gateGeneration ||
+          _activeSlotOf() != slot) {
+        return;
+      }
+      if (enabled == null) {
+        // A failed read never claims "no proxy". If a read is still pending
+        // upstream notification (a failed first read can produce the same
+        // snapshot as a later empty list), retry while this page stays open.
+        _applyProxyState(known: false, enabled: _proxyEnabled);
+        _scheduleRetry();
+        return;
+      }
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _applyProxyState(known: true, enabled: enabled);
+    } finally {
+      _proxyGateRefreshInFlight = false;
+      if (_proxyGateRefreshAgain) {
+        _proxyGateRefreshAgain = false;
+        unawaited(_refreshProxyGate());
+      }
     }
-    _retryTimer?.cancel();
-    _retryTimer = null;
-    _applyProxyState(known: true, enabled: enabled);
   }
 
   void _scheduleRetry() {

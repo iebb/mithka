@@ -113,6 +113,48 @@ class ProxyHarness {
   }
 }
 
+/// Pumps the page with injected seams for the proxy gate: a custom
+/// [proxyStatus], [proxyQuery], and [connectionUpdates] stream. Used by
+/// the gate-transition regression tests below.
+Future<void> pumpViewWithSeams(
+  WidgetTester tester,
+  DatacenterStatusController controller, {
+  required ProxyStatusController proxyStatus,
+  required ProxyStatusQueryForSlot proxyQuery,
+  required Stream<Map<String, dynamic>> connectionUpdates,
+  int Function()? activeSlot,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final theme = ThemeController(await SharedPreferences.getInstance());
+  addTearDown(theme.dispose);
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeController>.value(
+      value: theme,
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: ThemeData(extensions: [AppColors.light]),
+        home: DatacenterStatusView(
+          controller: controller,
+          proxyStatus: proxyStatus,
+          proxyQuery: proxyQuery,
+          activeSlot: activeSlot ?? (() => 0),
+          connectionUpdates: connectionUpdates,
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  await tester.pump();
+}
+
 void main() {
   setUpAll(() => L10nFixtures.load().install());
 
@@ -541,6 +583,182 @@ void main() {
         5,
         reason: 'the previous account\'s batch does not keep dialing',
       );
+    });
+  });
+
+  group('gate transition', () {
+    testWidgets(
+      'connection-state transition closes the gate before getProxies answers',
+      (tester) async {
+        // A proxyQuery whose second getProxies answer is held on a Completer,
+        // so the gate must close on the connection-state transition itself,
+        // not on the query result.
+        final held = Completer<Map<String, dynamic>>();
+        final probeGate = Completer<void>();
+        var holdGetProxies = false;
+        Future<Map<String, dynamic>> query(
+          Map<String, dynamic> request,
+          int slot,
+        ) async {
+          if (request['@type'] == 'getProxies') {
+            if (holdGetProxies) return held.future;
+            return {'@type': 'proxies', 'proxies': []};
+          }
+          return {
+            '@type': 'connectionState',
+            'state': {'@type': 'connectionStateReady'},
+          };
+        }
+
+        final connectionUpdates =
+            StreamController<Map<String, dynamic>>.broadcast();
+        final proxy = ProxyStatusController.forTesting(
+          queryForSlot: query,
+          activeSlot: () => 0,
+        );
+        addTearDown(proxy.dispose);
+        addTearDown(connectionUpdates.close);
+
+        final probe = RecordingProbe();
+        probe.gate = probeGate;
+        final controller = DatacenterStatusController(
+          tester: DatacenterLatencyTester(probe: probe.call),
+        );
+        addTearDown(controller.dispose);
+
+        await pumpViewWithSeams(
+          tester,
+          controller,
+          proxyStatus: proxy,
+          proxyQuery: query,
+          connectionUpdates: connectionUpdates.stream,
+        );
+        await tester.pumpAndSettle();
+
+        // Confirmed no proxy: gate open, checkAll in flight, one held dial
+        // per datacenter.
+        expect(
+          probe.calls.length,
+          5,
+          reason: 'initial checkAll dials each datacenter once',
+        );
+
+        // A proxy transition arrives while getProxies is held: the gate must
+        // close immediately, before getProxies answers, so no further
+        // samples start.
+        holdGetProxies = true;
+        connectionUpdates.add({
+          '@type': 'updateConnectionState',
+          'state': {'@type': 'connectionStateConnecting'},
+        });
+        await tester.pump();
+        await tester.pump();
+
+        expect(
+          probe.calls.length,
+          5,
+          reason: 'gate closed before getProxies answers; no new samples',
+        );
+
+        // getProxies answers with an enabled proxy: gate stays closed,
+        // pause notice shown.
+        holdGetProxies = false;
+        held.complete({
+          '@type': 'proxies',
+          'proxies': [
+            {
+              '@type': 'addedProxy',
+              'is_enabled': true,
+              'proxy': {'@type': 'proxy', 'server': '127.0.0.1', 'port': 1080},
+            },
+          ],
+        });
+        await tester.pumpAndSettle();
+
+        expect(find.text('代理已开启，直连探针已暂停。关闭代理后即可测量延迟。'), findsOneWidget);
+        expect(
+          probe.calls.length,
+          5,
+          reason: 'enabled proxy keeps the gate closed',
+        );
+
+        // Release the held probe samples: none were added during the held
+        // window.
+        probeGate.complete();
+        await tester.pumpAndSettle();
+        expect(probe.calls.length, 5);
+      },
+    );
+
+    testWidgets('burst of connection updates coalesces getProxies re-reads', (
+      tester,
+    ) async {
+      final held = Completer<Map<String, dynamic>>();
+      var getProxiesCalls = 0;
+      var holdGetProxies = false;
+      Future<Map<String, dynamic>> query(
+        Map<String, dynamic> request,
+        int slot,
+      ) async {
+        if (request['@type'] == 'getProxies') {
+          getProxiesCalls++;
+          if (holdGetProxies) return held.future;
+          return {'@type': 'proxies', 'proxies': []};
+        }
+        return {
+          '@type': 'connectionState',
+          'state': {'@type': 'connectionStateReady'},
+        };
+      }
+
+      final connectionUpdates =
+          StreamController<Map<String, dynamic>>.broadcast();
+      final proxy = ProxyStatusController.forTesting(
+        queryForSlot: query,
+        activeSlot: () => 0,
+      );
+      addTearDown(proxy.dispose);
+      addTearDown(connectionUpdates.close);
+
+      final controller = DatacenterStatusController(
+        tester: DatacenterLatencyTester(probe: (address, port) async => 40),
+      );
+      addTearDown(controller.dispose);
+
+      await pumpViewWithSeams(
+        tester,
+        controller,
+        proxyStatus: proxy,
+        proxyQuery: query,
+        connectionUpdates: connectionUpdates.stream,
+      );
+      await tester.pumpAndSettle();
+
+      final before = getProxiesCalls;
+
+      // Five connection-state transitions in rapid succession must not
+      // stack five concurrent getProxies re-reads.
+      holdGetProxies = true;
+      for (var i = 0; i < 5; i++) {
+        connectionUpdates.add({
+          '@type': 'updateConnectionState',
+          'state': {'@type': 'connectionStateConnecting'},
+        });
+      }
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        getProxiesCalls - before,
+        lessThanOrEqualTo(2),
+        reason:
+            'burst of 5 connection updates coalesces to bounded getProxies re-reads',
+      );
+
+      // Drain the queued re-read.
+      holdGetProxies = false;
+      held.complete({'@type': 'proxies', 'proxies': []});
+      await tester.pumpAndSettle();
     });
   });
 
