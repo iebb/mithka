@@ -6261,6 +6261,21 @@ abstract final class AppStringKeys {
   static const webLoginPickCode = 'webLoginPickCode';
   static const webLoginSharePhone = 'webLoginSharePhone';
   static const webLoginUnverifiedApp = 'webLoginUnverifiedApp';
+  static const datacenterAmsterdam = 'datacenterAmsterdam';
+  static const datacenterAvailable = 'datacenterAvailable';
+  static const datacenterChecking = 'datacenterChecking';
+  static const datacenterDirectNote = 'datacenterDirectNote';
+  static const datacenterDocs = 'datacenterDocs';
+  static const datacenterMiami = 'datacenterMiami';
+  static const datacenterPing = 'datacenterPing';
+  static const datacenterProxyPaused = 'datacenterProxyPaused';
+  static const datacenterRowTitle = 'datacenterRowTitle';
+  static const datacenterSingapore = 'datacenterSingapore';
+  static const datacenterSlow = 'datacenterSlow';
+  static const datacenterStatus = 'datacenterStatus';
+  static const datacenterStatusDetail = 'datacenterStatusDetail';
+  static const datacenterStatusIntro = 'datacenterStatusIntro';
+  static const datacenterUnavailable = 'datacenterUnavailable';
 }
 
 abstract final class AppStrings {

@@ -23,6 +23,7 @@ import '../components/ui_components.dart';
 import '../theme/app_theme.dart';
 import '../update/background_update.dart';
 import '../update/update_checker.dart';
+import 'datacenter_status_view.dart';
 import 'developer_mode_controller.dart';
 import 'feedback_report_view.dart';
 
@@ -266,6 +267,20 @@ class _AboutViewState extends State<AboutView> {
                   ),
                 ),
               ],
+              SettingsRow(
+                key: const ValueKey('about-datacenter-status'),
+                leading: const SettingsLeadingIcon(icon: HeroAppIcons.server),
+                title: AppStrings.t(AppStringKeys.datacenterStatus),
+                subtitle: AppStrings.t(AppStringKeys.datacenterStatusDetail),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    settings: const RouteSettings(
+                      name: '/settings/datacenter-status',
+                    ),
+                    builder: (_) => const DatacenterStatusView(),
+                  ),
+                ),
+              ),
               SettingsRow(
                 leading: const SettingsLeadingIcon(
                   icon: HeroAppIcons.paperPlane,
