@@ -20,6 +20,7 @@ import '../platform/adaptive_platform.dart';
 import '../platform/ohos_support.dart';
 import 'appearance/app_icon_controller.dart';
 import 'appearance/appearance_view.dart';
+import 'datacenter_status_view.dart';
 import 'video_playback_settings_view.dart';
 
 /// Platform gates shared with the pages that render the rows: a search hit
@@ -68,6 +69,7 @@ Widget _nameColors() =>
     const NameColorSettingsView(surface: NameColorSettingsSurface.chatList);
 Widget _themeSettings() => const ThemeSettingsView();
 Widget _videoSettings() => const VideoPlaybackSettingsView();
+Widget _datacenterStatusSettings() => const DatacenterStatusView();
 bool _desktop(TargetPlatform platform) => isDesktopTargetPlatform(platform);
 
 const List<SettingsSearchEntry> kSettingsSearchEntries = [
@@ -547,5 +549,11 @@ const List<SettingsSearchEntry> kSettingsSearchEntries = [
     destinationId: 'mithka-advanced',
     searchTerms: ['experimental', 'kept messages', 'ghost mode'],
     available: _tosGuarded,
+  ),
+  SettingsSearchEntry(
+    titleKey: AppStringKeys.datacenterStatus,
+    destinationId: 'mithka-about',
+    searchTerms: ['datacenter', 'latency', 'ping', 'network', 'dc'],
+    open: _datacenterStatusSettings,
   ),
 ];

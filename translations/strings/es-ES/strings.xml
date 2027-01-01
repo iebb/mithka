@@ -4979,4 +4979,19 @@
     <string name="webLoginPickCode">¿Qué código muestra el sitio web?</string>
     <string name="webLoginSharePhone">Compartir mi número de teléfono</string>
     <string name="webLoginUnverifiedApp">una app no verificada</string>
+    <string name="datacenterAmsterdam">Ámsterdam</string>
+    <string name="datacenterAvailable">Disponible</string>
+    <string name="datacenterChecking">Comprobando</string>
+    <string name="datacenterDirectNote">La sonda se conecta directamente a los centros de datos y no pasa por tu proxy.</string>
+    <string name="datacenterDocs">Acerca de los centros de datos</string>
+    <string name="datacenterMiami">Miami</string>
+    <string name="datacenterPing">{value1} ms</string>
+    <string name="datacenterProxyPaused">Hay un proxy activo, así que la sonda directa está en pausa. Desactiva el proxy para medir la latencia.</string>
+    <string name="datacenterRowTitle">DC{value1} · {value2} · {value3}</string>
+    <string name="datacenterSingapore">Singapur</string>
+    <string name="datacenterSlow">Lento</string>
+    <string name="datacenterStatus">Estado de los centros de datos</string>
+    <string name="datacenterStatusDetail">Prueba la latencia de red a cada centro de datos</string>
+    <string name="datacenterStatusIntro">La latencia se mide con una conexión TCP a cada centro de datos de Telegram en el puerto 443. Toca una fila para volver a comprobarla.</string>
+    <string name="datacenterUnavailable">No disponible</string>
 </resources>
