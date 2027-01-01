@@ -54,5 +54,12 @@
     "after": "3a302d3bc7dd82f521cef1be4522b262c4121a31",
     "replacement": "test/filter_rule_pack_store_test.dart",
     "reason": "Two previous combined-pack tests expected enabling an uncached category to fetch every rule pack. Only Download or Update may start a transfer now. The replacement verifies zero requests from toggles, one explicit combined download with all categories still off, offline toggling after download, bounded failure and rejection of a truncated file. The page test also verifies no catalog request on entry."
+  },
+  {
+    "path": "test/update/update_installer_handoff_test.dart",
+    "before": "be272073e940696bae0e7fc014678a26552bcf82",
+    "after": "7a58a96dee9eb0d88fd9966954b63ac9cac95679",
+    "replacement": "test/update/update_installer_handoff_test.dart",
+    "reason": "The superseded expectation 'the process ends only after the installer took the file' pinned the 600 ms updateInstallerHandoffGrace timer and quitAppProcess after the installer accepted the APK. Quitting kills the process hosting the FileProvider serving the APK content URI and removes the task before PackageInstaller finishes reading it, so handOffUpdateToInstaller now returns the open() result immediately without quitting and BackgroundUpdate.install restores UpdatePhase.ready after the install future returns so cancelling the system prompt allows retry. The replacement cases in this suite assert immediate handoff completion, forwarded path and apkMime, zero quit method-channel calls over 5 s of fake time, and that a refused handoff returns false and leaves the app running. The two testWidgets are kept and line-leading expect counts rose from 7 to 8; background_update_test.dart also adds a retry-after-ready test."
   }
 ]

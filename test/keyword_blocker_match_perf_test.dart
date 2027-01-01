@@ -261,6 +261,104 @@ void main() {
     }
   });
 
+  test(
+    'withMatchSnapshot seedAll memoizes unaccessed snapshot entries for later reads',
+    () {
+      blocker.add('triggerword');
+      const accessed = 'preview text with triggerword';
+      const fallbackClean = 'clean fallback line';
+      const fallbackMatch = 'older fallback with triggerword';
+      final texts = [accessed, fallbackClean, fallbackMatch];
+      final snapshot = KeywordBlocker.computeMatchesSnapshot((
+        blocker.keywords,
+        blocker.packRules,
+        texts,
+      ));
+      expect(snapshot[accessed], isTrue);
+      expect(snapshot[fallbackClean], isFalse);
+      expect(snapshot[fallbackMatch], isTrue);
+
+      final evaluationsBefore = blocker.debugMatchEvaluations;
+      final hitsBefore = blocker.debugMatchCacheHits;
+      blocker.withMatchSnapshot(
+        snapshot,
+        revision: blocker.rulesRevision,
+        seedAll: true,
+        rebuild: () {
+          expect(blocker.matches(accessed), isTrue);
+        },
+      );
+
+      // Fallback texts are read after the rebuild, outside the snapshot scope.
+      expect(blocker.matches(fallbackClean), isFalse);
+      expect(blocker.matches(fallbackMatch), isTrue);
+      expect(
+        blocker.debugMatchEvaluations - evaluationsBefore,
+        0,
+        reason: 'both unaccessed fallback texts must come from the seeded memo',
+      );
+      expect(blocker.debugMatchCacheHits - hitsBefore, 3);
+    },
+  );
+
+  test(
+    'withMatchSnapshot default seedAll only memoizes entries read in rebuild',
+    () {
+      blocker.add('triggerword');
+      const accessed = 'transcript line with triggerword';
+      const unaccessed = 'unread fallback text';
+      final snapshot = <String, bool>{accessed: true, unaccessed: false};
+
+      blocker.withMatchSnapshot(
+        snapshot,
+        revision: blocker.rulesRevision,
+        rebuild: () {
+          expect(blocker.matches(accessed), isTrue);
+        },
+      );
+
+      expect(blocker.debugMatchCacheLength, 1);
+      final evaluationsBefore = blocker.debugMatchEvaluations;
+      expect(blocker.matches(accessed), isTrue);
+      expect(blocker.debugMatchEvaluations, evaluationsBefore);
+
+      expect(blocker.matches(unaccessed), isFalse);
+      expect(
+        blocker.debugMatchEvaluations - evaluationsBefore,
+        1,
+        reason: 'unaccessed snapshot entries are not seeded by default',
+      );
+    },
+  );
+
+  test(
+    'withMatchSnapshot seedAll does not seed stale results after rebuild rule change',
+    () {
+      blocker.add('old-token');
+      const staleText = 'old-token later fallback';
+      final revision = blocker.rulesRevision;
+
+      blocker.withMatchSnapshot(
+        const {staleText: true},
+        revision: revision,
+        seedAll: true,
+        rebuild: () {
+          blocker.replaceAll(const ['new-token']);
+        },
+      );
+
+      expect(blocker.rulesRevision, isNot(revision));
+      final evaluationsBefore = blocker.debugMatchEvaluations;
+      expect(blocker.matches(staleText), isFalse);
+      expect(
+        blocker.debugMatchEvaluations - evaluationsBefore,
+        1,
+        reason: 'superseded snapshot results must not populate the memo',
+      );
+      expect(blocker.matches('a new-token message'), isTrue);
+    },
+  );
+
   test('benchmark: one combined scan beats the per-pack loop', () {
     final rules = _packUnion(400);
     blocker.setPackRules(rules);
