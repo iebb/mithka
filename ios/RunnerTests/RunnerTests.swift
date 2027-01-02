@@ -10,6 +10,64 @@ import XCTest
 /// symbols (AppDelegate.centredSquareCrop and friends).
 final class RunnerTests: XCTestCase {
 
+  private final class CallRoute: CallAudioRouting {
+    var category = AVAudioSession.Category.playback
+    var mode = AVAudioSession.Mode.default
+    var categoryOptions = AVAudioSession.CategoryOptions.mixWithOthers
+    var activations = [Bool]()
+    var refuse = false
+
+    func setCategory(_ category: AVAudioSession.Category, mode: AVAudioSession.Mode,
+                     options: AVAudioSession.CategoryOptions) throws {
+      self.category = category
+      self.mode = mode
+      categoryOptions = options
+    }
+
+    func setActive(_ active: Bool, options: AVAudioSession.SetActiveOptions) throws {
+      if refuse { throw NSError(domain: "audio", code: 1) }
+      if active {
+        XCTAssertEqual(category, .playAndRecord)
+        XCTAssertEqual(mode, .voiceChat)
+      } else {
+        XCTAssertTrue(options.contains(.notifyOthersOnDeactivation))
+      }
+      activations.append(active)
+    }
+  }
+
+  func testCallAcquiresAudioAndRestoresPlaybackWithoutSystemCallbacks() throws {
+    let route = CallRoute()
+    let audio = TelegramCallAudioSession(managedBySystem: false)
+    XCTAssertFalse(audio.isActive)
+    try audio.begin(route)
+    XCTAssertTrue(audio.isActive)
+    audio.end()
+    audio.end()
+    XCTAssertEqual(route.activations, [true, false])
+    XCTAssertEqual(route.category, .playback)
+    XCTAssertEqual(route.categoryOptions, .mixWithOthers)
+    route.refuse = true
+    XCTAssertThrowsError(try audio.begin(route))
+    XCTAssertFalse(audio.isActive)
+    XCTAssertEqual(route.category, .playback)
+    XCTAssertEqual(route.mode, .default)
+  }
+
+  func testSystemCallAudioFollowsActivationCallbacks() throws {
+    let route = CallRoute()
+    let audio = TelegramCallAudioSession(managedBySystem: true)
+    try audio.begin(route)
+    XCTAssertEqual(route.category, .playAndRecord)
+    XCTAssertFalse(audio.isActive)
+    audio.systemActivationChanged(true)
+    XCTAssertTrue(audio.isActive)
+    audio.systemActivationChanged(false)
+    audio.end()
+    XCTAssertFalse(audio.isActive)
+    XCTAssertTrue(route.activations.isEmpty)
+  }
+
   func testHandoffPayloadContainsOnlyNavigationIdentity() throws {
     let payload = try XCTUnwrap(
       HandoffPayload(

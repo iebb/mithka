@@ -4056,6 +4056,7 @@ class ChatViewModel extends ChangeNotifier {
     'updateUserFullInfo',
     'updateSupergroup',
     'updateSupergroupFullInfo',
+    'updateBasicGroup',
     'updateBasicGroupFullInfo',
     'updateUserStatus',
     'updateMessageEdited',

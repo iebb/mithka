@@ -14,7 +14,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_sound/flutter_sound.dart' show PlayerState;
+import 'package:flutter_sound/flutter_sound.dart'
+    show Codec, FlutterSoundPlayer, PlayerState;
 import 'package:flutter_sound_platform_interface/flutter_sound_player_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart' show Level;
@@ -212,6 +213,43 @@ void main() {
       isA<DesktopFlutterSoundPlayer>(),
     );
   });
+
+  test(
+    'iOS plays voice notes through the codec-capable media engine',
+    () async {
+      final previous = FlutterSoundPlayerPlatform.instance;
+      final host = VideoPlayerPlatform.instance;
+      final engine = _FakeEngine();
+      VideoPlayerPlatform.instance = engine;
+      addTearDown(() {
+        FlutterSoundPlayerPlatform.instance = previous;
+        VideoPlayerPlatform.instance = host;
+      });
+      registerDesktopAudioPlayerFallback(platform: TargetPlatform.iOS);
+      expect(
+        FlutterSoundPlayerPlatform.instance,
+        isA<DesktopFlutterSoundPlayer>(),
+      );
+      final player = FlutterSoundPlayer(logLevel: Level.warning);
+      await player.openPlayer();
+      try {
+        await player.startPlayer(
+          fromURI: File('voice #1.ogg').absolute.path,
+          codec: Codec.opusOGG,
+        );
+        expect(engine.sources.single, endsWith('voice%20%231.ogg'));
+        expect(engine.playCalls, 1);
+        await player.pausePlayer();
+        await player.seekToPlayer(const Duration(seconds: 1));
+        await player.resumePlayer();
+        expect(engine.playCalls, 2);
+        expect(engine.seeks, contains(const Duration(seconds: 1)));
+      } finally {
+        await player.closePlayer();
+      }
+      expect(engine.disposeCalls, 1);
+    },
+  );
 
   test('the generated desktop registrants really have no flutter_sound', () {
     // The root cause, pinned: if a future flutter_sound release adds a desktop

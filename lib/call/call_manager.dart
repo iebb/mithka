@@ -101,6 +101,14 @@ class CallManager extends ChangeNotifier {
 
   CallManager._(this._engine, this.groups, this._forward) {
     groups.addListener(_groupCallChanged);
+    final engine = _engine;
+    if (engine is TgcallsMediaEngine) {
+      engine.onStartFailed = (id) {
+        if (call?.callId == id && call?.phase == CallPhase.active) {
+          _end(reportSystem: true);
+        }
+      };
+    }
     desktop?.state.addListener(_handleDesktopMediaState);
     final liveCommunication = LiveCommunicationBridge.instance;
     liveCommunication.installHandler();
@@ -265,6 +273,8 @@ class CallManager extends ChangeNotifier {
 
   @override
   void dispose() {
+    final engine = _engine;
+    if (engine is TgcallsMediaEngine) engine.onStartFailed = null;
     desktop?.state.removeListener(_handleDesktopMediaState);
     _sub?.cancel();
     unawaited(_releaseCallLease());

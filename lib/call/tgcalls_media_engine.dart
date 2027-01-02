@@ -22,6 +22,8 @@ class TgcallsMediaEngine implements CallMediaEngine {
   static const _events = EventChannel('mithka/call_media/events');
 
   void Function(Uint8List data)? _onSignalingData;
+  void Function(int callId)? onStartFailed;
+  int _generation = 0;
 
   @override
   set onSignalingData(void Function(Uint8List data)? callback) =>
@@ -40,8 +42,9 @@ class TgcallsMediaEngine implements CallMediaEngine {
 
   @override
   void start(CallReadyConfig config) {
+    final generation = ++_generation;
     _methods
-        .invokeMethod('start', {
+        .invokeMethod<void>('start', {
           'config': {
             'callId': config.callId,
             'isOutgoing': config.isOutgoing,
@@ -58,11 +61,17 @@ class TgcallsMediaEngine implements CallMediaEngine {
                 .toList(),
           },
         })
-        .catchError((Object e) => debugPrint('📞 [ntgcalls] start failed: $e'));
+        .catchError((Object error) {
+          // A native failure after hangup must never end a replacement call.
+          if (generation != _generation) return;
+          debugPrint('Call media start failed (${error.runtimeType})');
+          onStartFailed?.call(config.callId);
+        });
   }
 
   @override
   void stop() {
+    ++_generation;
     _methods.invokeMethod('stop').catchError((Object _) {});
   }
 

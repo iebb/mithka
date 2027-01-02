@@ -8,7 +8,9 @@
 //  the method channel has no receiver: openPlayer never completes, the load
 //  times out, and nothing ever plays.
 //
-//  Reuse the platform video player's audio path on desktop.
+//  iOS also uses this path. Its native flutter_sound player cannot open
+//  Ogg/Opus on older iOS versions. Cineplay tries the platform decoder
+//  first and can fall back to the bundled software decoder.
 
 import 'dart:async';
 import 'dart:io';
@@ -31,15 +33,19 @@ bool desktopNeedsAudioPlayerFallback(TargetPlatform platform) =>
     platform == TargetPlatform.linux ||
     platform == TargetPlatform.macOS;
 
-/// Installs the desktop audio player. Safe to call on any platform: it only
-/// takes over where flutter_sound has no native side.
+/// Install after the Cineplay codecs. Only playback is replaced. Recording
+/// keeps its own platform plugin, including the native iOS recorder.
 void registerDesktopAudioPlayerFallback({TargetPlatform? platform}) {
   final target = platform ?? defaultTargetPlatform;
-  if (kIsWeb || !desktopNeedsAudioPlayerFallback(target)) return;
+  if (kIsWeb) return;
+  if (target != TargetPlatform.iOS &&
+      !desktopNeedsAudioPlayerFallback(target)) {
+    return;
+  }
   FlutterSoundPlayerPlatform.instance = DesktopFlutterSoundPlayer();
 }
 
-/// A flutter_sound player answered by `video_player` on desktop.
+/// A flutter_sound player backed by Cineplay on iOS and desktop.
 class DesktopFlutterSoundPlayer extends FlutterSoundPlayerPlatform {
   DesktopFlutterSoundPlayer({
     this.finishPollInterval = const Duration(milliseconds: 200),
@@ -157,18 +163,23 @@ class DesktopFlutterSoundPlayer extends FlutterSoundPlayerPlatform {
       );
     }
     await session.dispose();
+    if (_sessions[callback] != session) return PlayerState.isStopped.index;
     final controller = _controllerFactory(_sourceUri(source));
     session.controller = controller;
     try {
       await controller.initialize();
+      // A timed out open can finish after VoicePlayer retired the session.
+      if (session.controller != controller) return PlayerState.isStopped.index;
       // A track the reader left mid-way resumes from the app's own bookkeeping,
       // which seeks right after the start completes.
       await controller.play();
-    } catch (error) {
+      if (session.controller != controller) return PlayerState.isStopped.index;
+    } catch (_) {
+      if (session.controller != controller) return PlayerState.isStopped.index;
       await session.dispose();
       throw PlatformException(
         code: 'desktop_audio',
-        message: 'could not start $source: $error',
+        message: 'could not start audio playback',
       );
     }
     session

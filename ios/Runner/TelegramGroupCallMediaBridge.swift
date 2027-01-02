@@ -62,12 +62,69 @@ private final class EmptyMediaDescriptionTask: NSObject, OngoingGroupCallMediaCh
 }
 #endif
 
+protocol CallAudioRouting {
+  var category: AVAudioSession.Category { get }
+  var mode: AVAudioSession.Mode { get }
+  var categoryOptions: AVAudioSession.CategoryOptions { get }
+  func setCategory(_ category: AVAudioSession.Category, mode: AVAudioSession.Mode,
+                   options: AVAudioSession.CategoryOptions) throws
+  func setActive(_ active: Bool, options: AVAudioSession.SetActiveOptions) throws
+}
+
+extension AVAudioSession: CallAudioRouting {}
+
+/// TgVoip uses manual audio. Before LiveCommunicationKit there is no system
+/// activation callback, so the app must actually acquire and release audio.
+final class TelegramCallAudioSession {
+  private let managedBySystem: Bool
+  private var restore: (() -> Void)?
+  private(set) var isActive = false
+
+  init(managedBySystem: Bool) {
+    self.managedBySystem = managedBySystem
+  }
+
+  func systemActivationChanged(_ active: Bool) {
+    if managedBySystem { isActive = active }
+  }
+
+  func begin(_ session: CallAudioRouting) throws {
+    let category = session.category
+    let mode = session.mode
+    let options = session.categoryOptions
+    try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+    guard !managedBySystem else { return }
+    do {
+      try session.setActive(true, options: [])
+    } catch {
+      try? session.setCategory(category, mode: mode, options: options)
+      throw error
+    }
+    isActive = true
+    let callOptions = session.categoryOptions
+    restore = {
+      // Playback or recording may have taken over since the call started.
+      guard session.category == .playAndRecord, session.mode == .voiceChat,
+            session.categoryOptions == callOptions else { return }
+      try? session.setActive(false, options: [.notifyOthersOnDeactivation])
+      try? session.setCategory(category, mode: mode, options: options)
+    }
+  }
+
+  func end() {
+    guard !managedBySystem else { return }
+    isActive = false
+    restore?()
+    restore = nil
+  }
+}
+
 @MainActor
 final class TelegramGroupCallMediaBridge: NSObject {
   private let channel: FlutterMethodChannel
   private let eventChannel: FlutterEventChannel
   private let eventStream = TelegramCallEventStream()
-  private var audioSessionIsActive: Bool
+  private let callAudio: TelegramCallAudioSession
 
 #if canImport(TgVoipWebrtc)
   private let contextQueue = TelegramGroupCallQueue()
@@ -92,7 +149,7 @@ final class TelegramGroupCallMediaBridge: NSObject {
       name: "mithka/call_media/events",
       binaryMessenger: messenger
     )
-    audioSessionIsActive = !audioSessionManagedBySystem
+    callAudio = TelegramCallAudioSession(managedBySystem: audioSessionManagedBySystem)
     super.init()
     eventChannel.setStreamHandler(eventStream)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -111,7 +168,7 @@ final class TelegramGroupCallMediaBridge: NSObject {
   }
 
   func setAudioSessionActive(_ active: Bool) {
-    audioSessionIsActive = active
+    callAudio.systemActivationChanged(active)
 #if canImport(TgVoipWebrtc)
     context?.setManualAudioSessionIsActive(active)
     audioDevice?.setManualAudioSessionIsActive(active)
@@ -234,6 +291,17 @@ final class TelegramGroupCallMediaBridge: NSObject {
   private var currentCameraIsFront = true
 #endif
 
+  private func prepareAudio(result: FlutterResult) -> Bool {
+    do {
+      try callAudio.begin(AVAudioSession.sharedInstance())
+      return true
+    } catch {
+      result(FlutterError(code: "call_audio_unavailable",
+                          message: "Could not activate call audio", details: nil))
+      return false
+    }
+  }
+
   private func startP2P(call: FlutterMethodCall, result: @escaping FlutterResult) {
 #if canImport(TgVoipWebrtc)
     guard
@@ -283,6 +351,7 @@ final class TelegramGroupCallMediaBridge: NSObject {
       return
     }
 
+    guard prepareAudio(result: result) else { return }
     OngoingCallThreadLocalContextWebrtc.applyServerConfig(
       config["serverConfig"] as? String
     )
@@ -337,8 +406,8 @@ final class TelegramGroupCallMediaBridge: NSObject {
     refreshLocalVideoPreview()
     p2pAudioDevice = device
     p2pContext = context
-    context.setManualAudioSessionIsActive(audioSessionIsActive)
-    device.setManualAudioSessionIsActive(audioSessionIsActive)
+    context.setManualAudioSessionIsActive(callAudio.isActive)
+    device.setManualAudioSessionIsActive(callAudio.isActive)
     result(nil)
 #else
     result(
@@ -391,6 +460,7 @@ final class TelegramGroupCallMediaBridge: NSObject {
   private func createGroup(call: FlutterMethodCall, result: @escaping FlutterResult) {
 #if canImport(TgVoipWebrtc)
     stop()
+    guard prepareAudio(result: result) else { return }
     let arguments = call.arguments as? [String: Any]
     let isVideo = arguments?["isVideo"] as? Bool ?? false
     currentCameraIsFront = true
@@ -438,13 +508,13 @@ final class TelegramGroupCallMediaBridge: NSObject {
       onMutedSpeechActivityDetected: nil,
       audioDevice: device,
       isConference: false,
-      isActiveByDefault: audioSessionIsActive,
+      isActiveByDefault: callAudio.isActive,
       encryptDecrypt: nil,
       useReferenceImpl: false
     )
     self.context = context
-    context.setManualAudioSessionIsActive(audioSessionIsActive)
-    device.setManualAudioSessionIsActive(audioSessionIsActive)
+    context.setManualAudioSessionIsActive(callAudio.isActive)
+    device.setManualAudioSessionIsActive(callAudio.isActive)
     context.emitJoinPayload { payload, ssrc in
       DispatchQueue.main.async {
         result(["audioSourceId": Int64(ssrc), "payload": payload])
@@ -618,6 +688,10 @@ final class TelegramGroupCallMediaBridge: NSObject {
 
   private func stop() {
 #if canImport(TgVoipWebrtc)
+    p2pContext?.setManualAudioSessionIsActive(false)
+    p2pAudioDevice?.setManualAudioSessionIsActive(false)
+    context?.setManualAudioSessionIsActive(false)
+    audioDevice?.setManualAudioSessionIsActive(false)
     p2pContext?.beginTermination()
     p2pContext?.stop(nil)
     p2pContext = nil
@@ -627,6 +701,7 @@ final class TelegramGroupCallMediaBridge: NSObject {
     context = nil
     videoCapturer = nil
     audioDevice = nil
+    callAudio.end()
     mediaDescriptionsLock.lock()
     mediaDescriptionsBySsrc.removeAll()
     mediaDescriptionsLock.unlock()

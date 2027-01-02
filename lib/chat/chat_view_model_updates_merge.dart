@@ -307,11 +307,8 @@ extension ChatViewModelUpdates on ChatViewModel {
         _setPaidMessageStarCount(_paidMessageStars(chat), notify: false);
         hasProtectedContent =
             chat.boolean('has_protected_content') ?? hasProtectedContent;
-        if (chat.containsKey('permissions')) {
-          canSendVoiceNotes =
-              chat.obj('permissions')?.boolean('can_send_voice_notes') ??
-              canSendVoiceNotes;
-        }
+        // Keep the member override and private peers' voice restrictions.
+        if (isGroup) _applyChatPermissions(chat.obj('permissions'));
         if (!isForumTopicTranscript && chat.containsKey('draft_message')) {
           _applyRemoteDraft(chat.obj('draft_message'), notify: false);
         }
@@ -561,6 +558,15 @@ extension ChatViewModelUpdates on ChatViewModel {
         _setPaidMessageStarCount(
           _paidMessageStars(update.obj('user_full_info') ?? update),
         );
+
+      case 'updateBasicGroup':
+        final basicGroup = update.obj('basic_group');
+        if (peerBasicGroupId == null ||
+            basicGroup == null ||
+            basicGroup.int64('id') != peerBasicGroupId) {
+          return;
+        }
+        _reapplyGroupStatus(basicGroup.obj('status'));
 
       case 'updateSupergroup':
         final supergroup = update.obj('supergroup');

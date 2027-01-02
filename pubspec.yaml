@@ -45,12 +45,11 @@ dependencies:
   lottie: ^3.5.1
   archive: ^4.2.0
 
-  # Voice notes: record + play Telegram's OGG/Opus (bundles libopus, so it works
-  # on iOS where AVFoundation can't decode Opus). + mic permission.
+  # Voice recording and playback share the platform audio session.
   audio_session: ^0.2.4
   # 9.30.0 advertises desktop plugins whose native registration metadata is
   # incomplete (including a mismatched macOS podspec). Keep the last mobile-
-  # only release so desktop builds compile and voice notes remain mobile-only.
+  # only release so desktop builds compile with our Cineplay backend.
   flutter_sound: 9.28.0
   # HarmonyOS plugs its own recorder in behind this interface
   # (lib/platform/ohos_media_bridge.dart); same release as flutter_sound.

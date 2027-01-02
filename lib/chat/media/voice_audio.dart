@@ -2,8 +2,8 @@
 //  voice_audio.dart
 //
 //  Voice-note playback for the bubble's play/pause + draggable scrubber.
-//  Telegram voice notes are Opus-in-OGG (flutter_sound bundles libopus so it
-//  plays on iOS too). Resolves the file via TDFileCenter, plays it, exposes
+//  Telegram voice notes use Ogg/Opus. On iOS and desktop the playback
+//  backend uses Cineplay. Resolves the file via TDFileCenter and exposes
 //  position/duration for the seek bar, supports pause/resume and drag-to-seek.
 //
 

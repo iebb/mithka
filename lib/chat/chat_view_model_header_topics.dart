@@ -1588,6 +1588,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         isChatCreator = true;
         isMember = true;
         canSendMessages = true;
+        canSendVoiceNotes = true;
       case 'chatMemberStatusAdministrator':
         canDeleteMessagesBySender =
             status?.obj('rights')?.boolean('can_delete_messages') ?? false;
@@ -1596,7 +1597,17 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         canDeleteForumTopics = canDeleteMessagesBySender;
         canManageGroup = true;
         isMember = true;
-        canSendMessages = true;
+        // Chat defaults restrict ordinary members. Broadcast admins still
+        // need permission to publish a post.
+        canSendMessages =
+            !isChannel ||
+            (status?.obj('rights')?.boolean('can_post_messages') ?? false);
+        canSendVoiceNotes = canSendMessages;
+        if (!canSendMessages) {
+          sendDisabledReason = AppStrings.t(
+            AppStringKeys.chatAdminsOnlyPosting,
+          );
+        }
       case 'chatMemberStatusMember':
         isMember = true;
         canSendMessages = isChannel ? false : _chatCanSend;
@@ -1694,6 +1705,14 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
     _chatCanSendVoiceNotes =
         permissions.boolean('can_send_voice_notes') ?? true;
     _chatCanCreateTopics = permissions.boolean('can_create_topics') ?? false;
+    if (_appliedGroupStatus == null) {
+      // A group update may arrive while getSupergroup is still pending.
+      if (canSendVoiceNotes != _chatCanSendVoiceNotes) {
+        canSendVoiceNotes = _chatCanSendVoiceNotes;
+        notifyListeners();
+      }
+      return;
+    }
     _reapplyGroupStatus(_appliedGroupStatus);
   }
 
@@ -1828,6 +1847,7 @@ extension ChatViewModelHeaderTopics on ChatViewModel {
         isMember = true;
         canJoin = false;
         canSendMessages = isChannel ? false : _chatCanSend;
+        canSendVoiceNotes = !isChannel && _chatCanSendVoiceNotes;
         if (!canSendMessages && isChannel) {
           sendDisabledReason = AppStrings.t(
             AppStringKeys.chatAdminsOnlyPosting,

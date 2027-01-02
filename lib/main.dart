@@ -307,8 +307,7 @@ Future<void> _bootstrapAndRunApp() async {
     }),
   );
   registerOhosDartPluginFallbacks();
-  // flutter_sound has no Windows/Linux/macOS native player; answer it with the
-  // media engine the desktop already bundles for video, or nothing plays.
+  // Desktop needs a player and older iOS versions need an Ogg/Opus decoder.
   registerDesktopAudioPlayerFallback();
   final isMobile = isMobilePlatform;
   if (isMobile) {

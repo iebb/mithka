@@ -40,6 +40,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final updates = StreamController<Map<String, dynamic>>.broadcast();
+  var basic = false;
   var status = <String, dynamic>{'@type': 'chatMemberStatusMember'};
 
   setUpAll(() async {
@@ -53,15 +54,22 @@ void main() {
             '@type': 'chat',
             'id': _chatId,
             'title': 'Group',
-            'type': {
-              '@type': 'chatTypeSupergroup',
-              'supergroup_id': _supergroupId,
-              'is_channel': false,
-            },
+            'type': basic
+                ? {'@type': 'chatTypeBasicGroup', 'basic_group_id': 12}
+                : {
+                    '@type': 'chatTypeSupergroup',
+                    'supergroup_id': _supergroupId,
+                    'is_channel': false,
+                  },
             'permissions': _permissions(),
             'unread_count': 0,
             'last_read_inbox_message_id': 0,
             'last_read_outbox_message_id': 0,
+          },
+          'getBasicGroup' => {
+            '@type': 'basicGroup',
+            'id': 12,
+            'status': status,
           },
           'getSupergroup' => _supergroup(status),
           'getSupergroupFullInfo' => {
@@ -171,6 +179,97 @@ void main() {
       });
       await pumpEventQueue();
       expect(vm.canSendMessages, isTrue);
+    });
+
+    test('voice follows the current role across chat refreshes', () async {
+      status = {'@type': 'chatMemberStatusAdministrator'};
+      final vm = await openChat();
+      final noVoice = {..._permissions(), 'can_send_voice_notes': false};
+      updates.add({
+        '@type': 'updateChatPermissions',
+        'chat_id': _chatId,
+        'permissions': noVoice,
+      });
+      await pumpEventQueue();
+      expect(vm.canSendVoiceNotes, isTrue);
+
+      Future<void> role(String name) async {
+        updates.add({
+          '@type': 'updateSupergroup',
+          'supergroup': _supergroup({'@type': 'chatMemberStatus$name'}),
+        });
+        await pumpEventQueue();
+      }
+
+      await role('Member');
+      expect(vm.canSendMessages, isTrue);
+      expect(vm.canSendVoiceNotes, isFalse);
+      await role('Creator');
+      expect(vm.canSendVoiceNotes, isTrue);
+      updates.add({
+        '@type': 'updateChat',
+        'chat': {'id': _chatId, 'permissions': noVoice},
+      });
+      await pumpEventQueue();
+      expect(vm.canSendVoiceNotes, isTrue);
+    });
+
+    test('a basic group promotion restores the microphone', () async {
+      basic = true;
+      addTearDown(() => basic = false);
+      status = {'@type': 'chatMemberStatusMember'};
+      final vm = await openChat();
+      updates.add({
+        '@type': 'updateChatPermissions',
+        'chat_id': _chatId,
+        'permissions': {..._permissions(), 'can_send_voice_notes': false},
+      });
+      await pumpEventQueue();
+      expect(vm.canSendVoiceNotes, isFalse);
+      updates.add({
+        '@type': 'updateBasicGroup',
+        'basic_group': {
+          'id': 12,
+          'status': {'@type': 'chatMemberStatusAdministrator'},
+        },
+      });
+      await pumpEventQueue();
+      expect(vm.canSendVoiceNotes, isTrue);
+    });
+
+    test('channel admins need posting rights to record', () async {
+      status = {'@type': 'chatMemberStatusMember'};
+      final vm = await openChat();
+      vm.isChannel = true;
+      for (final allowed in [false, true]) {
+        updates.add({
+          '@type': 'updateSupergroup',
+          'supergroup': {
+            ..._supergroup({
+              '@type': 'chatMemberStatusAdministrator',
+              'rights': {'can_post_messages': allowed},
+            }),
+            'is_channel': true,
+          },
+        });
+        await pumpEventQueue();
+        expect(vm.canSendVoiceNotes, allowed);
+      }
+    });
+
+    test('chat refresh cannot lift an individual voice restriction', () async {
+      status = {
+        ..._restricted(0),
+        'permissions': {..._permissions(), 'can_send_voice_notes': false},
+      };
+      final vm = await openChat();
+      updates.add({
+        '@type': 'updateChat',
+        'chat': {'id': _chatId, 'permissions': _permissions()},
+      });
+      await pumpEventQueue();
+      expect(vm.canSendMessages, isTrue);
+      expect(vm.canSendVoiceNotes, isFalse);
     });
 
     test('refreshing after expiry unlocks the composer', () async {
