@@ -34,6 +34,7 @@
 		9A4F20F431E1000100000001 /* AppPurchases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A4F20F331E1000100000001 /* AppPurchases.swift */; };
 		A17D0FF131E1000100000001 /* HandoffBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF031E1000100000001 /* HandoffBridge.swift */; };
 		A17D0FF731E1000100000001 /* WebProxyBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17D0FF631E1000100000001 /* WebProxyBridge.swift */; };
+		ED2E340D51BC41E4B663D101 /* ProxyNetworkBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222059AC3BA343508F5A4DD1 /* ProxyNetworkBridge.swift */; };
 		D34E0FF731E1000100000001 /* ImageTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D34E0FF631E1000100000001 /* ImageTextRecognition.swift */; };
 		AF0EED0531E1000100000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AF0EED0631E1000100000001 /* PrivacyInfo.xcprivacy */; };
 		AF0EED0331E1000100000001 /* AirDeviceProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0EED0431E1000100000001 /* AirDeviceProof.swift */; };
@@ -153,6 +154,7 @@
 		9AE1F80607B45379F5468F27 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		A17D0FF031E1000100000001 /* HandoffBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = HandoffBridge.swift; path = ../../apple/HandoffBridge.swift; sourceTree = "<group>"; };
 		A17D0FF631E1000100000001 /* WebProxyBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WebProxyBridge.swift; path = ../../apple/WebProxyBridge.swift; sourceTree = "<group>"; };
+		222059AC3BA343508F5A4DD1 /* ProxyNetworkBridge.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProxyNetworkBridge.swift; sourceTree = "<group>"; };
 		D34E0FF631E1000100000001 /* ImageTextRecognition.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = ImageTextRecognition.swift; path = ../../apple/ImageTextRecognition.swift; sourceTree = "<group>"; };
 		AC39B11331E1000100000001 /* NativeGlassSurface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NativeGlassSurface.swift; sourceTree = "<group>"; };
 		B02F5C04823E6F1B8B4DC318 /* NotificationCommunicationContent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationCommunicationContent.swift; sourceTree = "<group>"; };
@@ -317,6 +319,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				9A4F20E131E1000100000001 /* TelegramGroupCallMediaBridge.swift */,
 				9A4F20E331E1000100000001 /* MediaDropBridge.swift */,
+				222059AC3BA343508F5A4DD1 /* ProxyNetworkBridge.swift */,
 				7C1D0A0131F2000100000001 /* KeyboardImagePasteBridge.swift */,
 				9A4F20E531E1000100000001 /* TelegramAccountSecurityBridge.swift */,
 				9A4F20E731E1000100000001 /* MithkaProBridge.swift */,
@@ -797,6 +800,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				9A4F20E231E1000100000001 /* TelegramGroupCallMediaBridge.swift in Sources */,
 				9A4F20E431E1000100000001 /* MediaDropBridge.swift in Sources */,
+				ED2E340D51BC41E4B663D101 /* ProxyNetworkBridge.swift in Sources */,
 				7C1D0A0231F2000100000001 /* KeyboardImagePasteBridge.swift in Sources */,
 				9A4F20E631E1000100000001 /* TelegramAccountSecurityBridge.swift in Sources */,
 				9A4F20E831E1000100000001 /* MithkaProBridge.swift in Sources */,

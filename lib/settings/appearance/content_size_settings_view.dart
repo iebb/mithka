@@ -5,6 +5,7 @@ import 'package:mithka/platform/app_haptics.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/app_interactive_surface.dart';
+import '../../components/app_settings_slider.dart';
 import '../../components/toast.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -394,30 +395,20 @@ class ContentSizeSlider extends StatefulWidget {
 
 class _ContentSizeSliderState extends State<ContentSizeSlider> {
   static const double _target = 44;
-  static const double _inset = 14;
-  static const double _thumb = 28;
   static const int _lastStop = 5;
 
-  int? _lastDragIndex;
+  int? _lastEmittedIndex;
 
-  /// Saves [index]'s preset. A tap always saves, so a deliberate tap retries a
-  /// previously failed save of the same value; drags save only crossed stops.
-  void _choose(int index, {bool dragging = false}) {
-    // While dragging, the last crossed stop is the current one even before
-    // the slider rebuilds with the new value.
-    final current = dragging
-        ? _lastDragIndex
-        : contentSizePresetIndex(widget.value);
-    if (dragging) {
-      if (_lastDragIndex == index) {
-        return;
-      }
-      _lastDragIndex = index;
-    }
-    if (current != index) {
-      unawaited(AppHaptics.tap());
-    }
+  void _choose(int index) {
+    final current = _lastEmittedIndex ?? contentSizePresetIndex(widget.value);
+    if (current == index) return;
+    _lastEmittedIndex = index;
+    unawaited(AppHaptics.tap());
     widget.onChanged(contentSizePresets[index]);
+  }
+
+  void _chooseFromSlider(double indexValue) {
+    _choose(indexValue.round().clamp(0, _lastStop));
   }
 
   void _step(double? target) {
@@ -431,6 +422,7 @@ class _ContentSizeSliderState extends State<ContentSizeSlider> {
     final onChanged = widget.onChanged;
     final next = adjacentContentSize(value, increase: true);
     final previous = adjacentContentSize(value, increase: false);
+    final sliderValue = contentSizeStopFraction(value) * _lastStop;
     return Semantics(
       container: true,
       label: AppStrings.t(AppStringKeys.contentSizeTitle),
@@ -452,7 +444,20 @@ class _ContentSizeSliderState extends State<ContentSizeSlider> {
                 size: 15,
                 onTap: () => _step(previous),
               ),
-              Expanded(child: _lane(context, value)),
+              Expanded(
+                child: AppSettingsSlider(
+                  key: const ValueKey('content-size-slider-lane'),
+                  thumbKey: const ValueKey('content-size-thumb'),
+                  value: sliderValue,
+                  min: 0,
+                  max: _lastStop.toDouble(),
+                  divisions: _lastStop,
+                  semanticLabel: AppStrings.t(AppStringKeys.contentSizeTitle),
+                  semanticValue: contentSizeSemanticValue(value),
+                  onChanged: _chooseFromSlider,
+                  onChangeEnd: (_) => _lastEmittedIndex = null,
+                ),
+              ),
               _glyph(
                 context,
                 key: const ValueKey('content-size-step-up'),
@@ -491,121 +496,4 @@ class _ContentSizeSliderState extends State<ContentSizeSlider> {
       ),
     ),
   );
-
-  Widget _lane(BuildContext context, double value) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final colors = context.colors;
-    final reduced = AppMotion.isReduced(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final span = (width - _inset * 2).clamp(0.0, double.infinity);
-        double x(double fraction) =>
-            _inset + span * (rtl ? 1 - fraction : fraction);
-        int nearest(Offset local) {
-          final raw = span == 0 ? 0.0 : (local.dx - _inset) / span;
-          final fraction = raw.clamp(0.0, 1.0);
-          return ((rtl ? 1 - fraction : fraction) * _lastStop).round();
-        }
-
-        return GestureDetector(
-          key: const ValueKey('content-size-slider-lane'),
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (details) => _choose(nearest(details.localPosition)),
-          onHorizontalDragStart: (details) {
-            _lastDragIndex = contentSizePresetIndex(widget.value);
-            _choose(nearest(details.localPosition), dragging: true);
-          },
-          onHorizontalDragUpdate: (details) =>
-              _choose(nearest(details.localPosition), dragging: true),
-          onHorizontalDragEnd: (_) => _lastDragIndex = null,
-          onHorizontalDragCancel: () => _lastDragIndex = null,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: contentSizeStopFraction(value)),
-            duration: reduced
-                ? Duration.zero
-                : const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
-            builder: (context, fraction, _) {
-              final thumbX = x(fraction);
-              final start = x(0);
-              final filledLeft = rtl ? thumbX : start;
-              final filledRight = rtl ? start : thumbX;
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned(
-                    left: _inset,
-                    width: span,
-                    top: (_target - 4) / 2,
-                    height: 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.textTertiary.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    key: const ValueKey('content-size-track-fill'),
-                    left: filledLeft,
-                    width: filledRight - filledLeft,
-                    top: (_target - 4) / 2,
-                    height: 4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  for (var i = 0; i <= _lastStop; i++)
-                    Positioned(
-                      left: x(i / _lastStop) - 1,
-                      top: (_target - 10) / 2,
-                      width: 2,
-                      height: 10,
-                      child: DecoratedBox(
-                        key: ValueKey('content-size-stop-$i'),
-                        decoration: BoxDecoration(
-                          color: i / _lastStop <= fraction + 1e-6
-                              ? AppTheme.brand
-                              : colors.textTertiary.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(1),
-                        ),
-                      ),
-                    ),
-                  Positioned(
-                    left: thumbX - _thumb / 2,
-                    top: (_target - _thumb) / 2,
-                    width: _thumb,
-                    height: _thumb,
-                    child: DecoratedBox(
-                      key: const ValueKey('content-size-thumb'),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFFFFFFFF),
-                        border: Border.all(
-                          color: const Color(0x14000000),
-                          width: 0.5,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x2E000000),
-                            offset: Offset(0, 2),
-                            blurRadius: 6,
-                          ),
-                          BoxShadow(color: Color(0x1F000000), blurRadius: 1),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
 }

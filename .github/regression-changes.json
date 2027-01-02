@@ -54,5 +54,12 @@
     "after": "3a302d3bc7dd82f521cef1be4522b262c4121a31",
     "replacement": "test/filter_rule_pack_store_test.dart",
     "reason": "Two previous combined-pack tests expected enabling an uncached category to fetch every rule pack. Only Download or Update may start a transfer now. The replacement verifies zero requests from toggles, one explicit combined download with all categories still off, offline toggling after download, bounded failure and rejection of a truncated file. The page test also verifies no catalog request on entry."
+  },
+  {
+    "path": "test/settings_pro/proxy_view_owner_test.dart",
+    "before": "e610618f6ea177773c8ec54c76603b8ab5470ca8",
+    "after": "db1c59b760f50c7a47b14c4b023e69e75b5f00fb",
+    "replacement": "test/settings_pro/proxy_view_owner_test.dart",
+    "reason": "The proxy settings page now leads with a live connection status card, followed by the platform-appropriate mode/enable card (desktop radios, mobile enable switch), saved proxies, reconnect interval and per-network auto-disable controls, so rows and actions sit lower in the scroll view. The existing assertions are unchanged: the harness mounts the page with targetPlatform: TargetPlatform.linux to exercise the desktop mode radios, and scrollUntilVisible/ensureVisible bring proxy-test-all, proxy-delete-unavailable, proxy-ipv6 and the mode rows into view before tapping. Mobile enable-switch behavior and the new page sections are covered by test/settings/network_proxy/proxy_page_redesign_test.dart, test/settings/network_proxy/proxy_page_layout_test.dart and test/settings_pro/proxy_auto_switch_toggle_test.dart."
   }
 ]

@@ -35,6 +35,7 @@ import '../platform/ohos_support.dart';
 import '../profile/profile_proxy_button.dart';
 import '../settings/language_settings_view.dart';
 import '../settings/network_proxy/api_credentials_view.dart';
+import '../settings/network_proxy/proxy_auto_controller.dart';
 import '../settings/network_proxy/proxy_config.dart';
 import '../settings/network_proxy/proxy_status.dart';
 import '../settings/network_proxy/proxy_view.dart';
@@ -2247,6 +2248,7 @@ class _LoginViewState extends State<LoginView> {
   }
 
   Future<void> _disableProxy() async {
+    unawaited(ProxyAutoController.shared.onManualProxyChange());
     await ProxyConfig.disable();
     unawaited(TdClient.shared.applySavedProxyToActive());
     unawaited(ProxyStatusController.shared.refresh());

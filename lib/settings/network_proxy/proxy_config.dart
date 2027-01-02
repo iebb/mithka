@@ -4,12 +4,80 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 
 typedef ProxySecureRead = Future<String?> Function(String key);
 typedef ProxySecureWrite = Future<void> Function(String key, String? value);
 
 enum ProxyMode { disabled, system, custom }
+
+/// Whether the native `mithka/system_proxy` `resolve` channel exists on this
+/// host. Android, Linux, Windows and OHOS (when its native plugin is wired)
+/// implement it; iOS, macOS and web do not (calling it there throws
+/// `MissingPluginException`).
+bool systemProxySupportedOnPlatform(
+  TargetPlatform platform, {
+  bool ohos = false,
+  bool isWeb = kIsWeb,
+}) =>
+    !isWeb &&
+    (ohos ||
+        platform == TargetPlatform.android ||
+        platform == TargetPlatform.linux ||
+        platform == TargetPlatform.windows);
+
+/// Proxy mode radios rendered for [platform].
+///
+/// Mobile (Android, iOS, OHOS) shows a single "enable proxy" switch plus saved
+/// proxies instead of mutually-exclusive mode radios. Desktop keeps radios:
+/// macOS has no native system-proxy resolve channel, so it offers only
+/// `disabled` and `custom`; Linux and Windows offer all three.
+List<ProxyMode> proxyModeOptionsForPlatform(
+  TargetPlatform platform, {
+  bool ohos = false,
+  bool isWeb = kIsWeb,
+}) {
+  if (isWeb) return const [ProxyMode.disabled, ProxyMode.custom];
+  if (ohos ||
+      platform == TargetPlatform.android ||
+      platform == TargetPlatform.iOS) {
+    return const [];
+  }
+  return [
+    ProxyMode.disabled,
+    if (systemProxySupportedOnPlatform(platform, ohos: ohos, isWeb: isWeb))
+      ProxyMode.system,
+    ProxyMode.custom,
+  ];
+}
+
+/// Whether the mobile-style "enable proxy" switch replaces the mode radios.
+bool proxyEnableSwitchForPlatform(
+  TargetPlatform platform, {
+  bool ohos = false,
+  bool isWeb = kIsWeb,
+}) =>
+    !isWeb &&
+    (ohos ||
+        platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS);
+
+/// Whether [platform] supports auto-proxy-by-network. Mobile only (Android,
+/// iOS, HarmonyOS); never on web or desktop.
+bool autoProxyByNetworkSupportedFor(
+  TargetPlatform platform, {
+  bool ohos = false,
+  bool isWeb = kIsWeb,
+}) =>
+    !isWeb &&
+    (ohos ||
+        platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS);
+
+/// Whether auto-proxy-by-network is supported on the current host.
+bool autoProxyByNetworkSupported() =>
+    autoProxyByNetworkSupportedFor(defaultTargetPlatform, ohos: isOhosTarget);
 
 class ProxyConfig {
   const ProxyConfig({
@@ -59,6 +127,42 @@ class ProxyConfig {
       port > 0 &&
       port <= 65535 &&
       (type != 'web' || isValidWebProxy(server, port, path, secret));
+
+  /// Returns a copy with the given fields replaced.
+  ProxyConfig copyWith({
+    bool? configured,
+    bool? enabled,
+    String? type,
+    String? server,
+    int? port,
+    String? username,
+    String? password,
+    String? secret,
+    String? path,
+  }) {
+    return ProxyConfig(
+      configured: configured ?? this.configured,
+      enabled: enabled ?? this.enabled,
+      type: type ?? this.type,
+      server: server ?? this.server,
+      port: port ?? this.port,
+      username: username ?? this.username,
+      password: password ?? this.password,
+      secret: secret ?? this.secret,
+      path: path ?? this.path,
+    );
+  }
+
+  /// Persists only the enabled flag without touching the rest of the config.
+  /// Used by auto-proxy so a network-driven toggle never clobbers saved
+  /// credentials.
+  static Future<void> setEnabledFlag(
+    bool enabled, {
+    SharedPreferences? preferences,
+  }) async {
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, enabled);
+  }
 
   static bool isValidWebProxy(
     String server,

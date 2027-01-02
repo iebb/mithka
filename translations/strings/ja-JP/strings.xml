@@ -4890,4 +4890,19 @@
     <string name="webLoginPickCode">Webサイトに表示されているコードはどれですか？</string>
     <string name="webLoginSharePhone">電話番号を共有</string>
     <string name="webLoginUnverifiedApp">未確認のアプリ</string>
+    <string name="proxyAutoConditionHint">オンにしたネットワークではプロキシが自動でオフになり、離れると元に戻ります。</string>
+    <string name="proxyAutoConditionMobile">モバイルデータ</string>
+    <string name="proxyAutoConditionVpn">VPN</string>
+    <string name="proxyAutoConditionWifi">Wi-Fi</string>
+    <string name="proxyAutoSection">ネットワークに応じて自動切替</string>
+    <string name="proxyEnabled">プロキシを有効にする</string>
+    <string name="proxyModeSection">プロキシモード</string>
+    <string name="proxyReconnectCountdown">あと {value1} 秒で自動再接続</string>
+    <string name="proxyReconnectInterval">再接続の間隔</string>
+    <string name="proxyReconnectIntervalValue">{value1} 秒</string>
+    <string name="proxyReconnectNow">今すぐ再接続</string>
+    <string name="proxyReconnectSection">自動再接続</string>
+    <string name="proxySavedSection">保存済みプロキシ</string>
+    <string name="proxyStatusNotConnected">未接続</string>
+    <string name="proxyStatusViaProxy">プロキシ経由で接続済み</string>
 </resources>

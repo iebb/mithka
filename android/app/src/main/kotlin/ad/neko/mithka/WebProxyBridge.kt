@@ -262,9 +262,18 @@ class WebProxyBridge(private val context: Context, messenger: BinaryMessenger) {
 
         fun destroy() {
             closing = true
-            view.stopLoading()
-            WebViewCompat.removeWebMessageListener(view, "mithkaWebProxy")
-            view.destroy()
+            try {
+                view.stopLoading()
+            } catch (_: Throwable) {
+            }
+            try {
+                WebViewCompat.removeWebMessageListener(view, "mithkaWebProxy")
+            } catch (_: Throwable) {
+            }
+            try {
+                view.destroy()
+            } catch (_: Throwable) {
+            }
         }
     }
 }

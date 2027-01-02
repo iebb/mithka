@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../platform/ohos_support.dart';
 import '../../tdlib/json_helpers.dart';
 import 'proxy_config.dart';
 
@@ -11,6 +13,12 @@ abstract final class SystemProxy {
   static const _channel = MethodChannel('mithka/system_proxy');
 
   static Future<ProxyConfig?> resolve() async {
+    if (!systemProxySupportedOnPlatform(
+      defaultTargetPlatform,
+      ohos: isOhosTarget,
+    )) {
+      throw UnsupportedError('System proxy resolve is unavailable here');
+    }
     final value = await _channel
         .invokeMethod<String>('resolve')
         .timeout(const Duration(seconds: 5));

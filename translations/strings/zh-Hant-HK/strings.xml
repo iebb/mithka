@@ -4890,4 +4890,19 @@
     <string name="webLoginPickCode">網站上顯示的是哪個驗證碼？</string>
     <string name="webLoginSharePhone">分享我的電話號碼</string>
     <string name="webLoginUnverifiedApp">未經驗證的應用程式</string>
+    <string name="proxyAutoConditionHint">開啟後，在選取的網絡下自動關閉代理，離開該網絡後自動恢復。</string>
+    <string name="proxyAutoConditionMobile">流動數據</string>
+    <string name="proxyAutoConditionVpn">VPN</string>
+    <string name="proxyAutoConditionWifi">Wi-Fi</string>
+    <string name="proxyAutoSection">按網絡自動開關代理</string>
+    <string name="proxyEnabled">啟用代理</string>
+    <string name="proxyModeSection">代理模式</string>
+    <string name="proxyReconnectCountdown">{value1} 秒後自動重新連線</string>
+    <string name="proxyReconnectInterval">重連間隔</string>
+    <string name="proxyReconnectIntervalValue">{value1} 秒</string>
+    <string name="proxyReconnectNow">立即重新連線</string>
+    <string name="proxyReconnectSection">自動重新連線</string>
+    <string name="proxySavedSection">已儲存的代理</string>
+    <string name="proxyStatusNotConnected">未連線</string>
+    <string name="proxyStatusViaProxy">透過代理連線</string>
 </resources>

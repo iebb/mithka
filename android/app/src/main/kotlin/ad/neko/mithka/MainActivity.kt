@@ -58,6 +58,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun shouldHandleDeeplinking(): Boolean = false
 
     private var webProxyBridge: WebProxyBridge? = null
+    private var proxyNetworkPlugin: ProxyNetworkPlugin? = null
     private var callMedia: CallMediaPlugin? = null
     private var telegramPasskeys: TelegramPasskeyPlugin? = null
     private var accountBackup: AccountBackupPlugin? = null
@@ -298,6 +299,8 @@ class MainActivity : FlutterFragmentActivity() {
         }
         CachedEngine.noteAttach()
         webProxyBridge = WebProxyBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        proxyNetworkPlugin?.dispose()
+        proxyNetworkPlugin = ProxyNetworkPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         pushBridge = PushServiceBridge(
             this,
             flutterEngine.dartExecutor.binaryMessenger,
@@ -1732,6 +1735,8 @@ class MainActivity : FlutterFragmentActivity() {
         downloadStorage = null
         webProxyBridge?.dispose()
         webProxyBridge = null
+        proxyNetworkPlugin?.dispose()
+        proxyNetworkPlugin = null
         translators.values.forEach { it.close() }
         translators.clear()
         if (languageIdentifierDelegate.isInitialized()) {

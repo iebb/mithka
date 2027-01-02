@@ -3,6 +3,7 @@ import { FlutterAbility, FlutterEngine, PlatformPlugin } from '@ohos/flutter_oho
 import MithkaAccountBackupPlugin from '../mithka/MithkaAccountBackupPlugin';
 import { MithkaPlatformCallback } from '../mithka/MithkaPaste';
 import MithkaMediaPlugin from '../mithka/MithkaMediaPlugin';
+import MithkaProxyNetworkPlugin from '../mithka/MithkaProxyNetworkPlugin';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 
 export default class EntryAbility extends FlutterAbility {
@@ -27,5 +28,7 @@ export default class EntryAbility extends FlutterAbility {
     // App-owned bridge for pickers, capture, recording and the microphone
     // permission; see lib/platform/ohos_media_bridge.dart.
     flutterEngine.getPlugins()?.add(new MithkaMediaPlugin())
+    // Proxy network bridge for auto proxy by network condition.
+    flutterEngine.getPlugins()?.add(new MithkaProxyNetworkPlugin())
   }
 }
