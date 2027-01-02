@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../components/app_icons.dart';
 import '../../components/app_interactive_surface.dart';
+import '../../components/app_settings_slider.dart';
 import '../../components/brand_mark.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
@@ -83,19 +84,17 @@ class StickerSizeSettingsView extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(
-                  height: 44,
-                  child: AppValueScrubber(
-                    key: const ValueKey('sticker-size-slider'),
-                    value: percent.toDouble().clamp(20, 140),
-                    min: 20,
-                    max: 140,
-                    divisions: 24,
-                    semanticLabel: AppStrings.t(AppStringKeys.stickerSizeTitle),
-                    semanticValueFormatter: (value) => '${value.round()}%',
-                    onChanged: (value) =>
-                        theme.stickerMediaSize = 14 + (value - 100) * 15 / 100,
-                  ),
+                AppSettingsSlider(
+                  key: const ValueKey('sticker-size-slider'),
+                  compact: true,
+                  value: percent.toDouble().clamp(20, 140),
+                  min: 20,
+                  max: 140,
+                  divisions: 24,
+                  semanticLabel: AppStrings.t(AppStringKeys.stickerSizeTitle),
+                  semanticValueFormatter: (value) => '${value.round()}%',
+                  onChanged: (value) =>
+                      theme.stickerMediaSize = 14 + (value - 100) * 15 / 100,
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),

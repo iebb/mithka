@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../components/app_interactive_surface.dart';
+import '../../components/app_settings_slider.dart';
 import '../../components/ui_components.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -70,7 +70,6 @@ class InterfaceScaleControl extends StatefulWidget {
 }
 
 class _InterfaceScaleControlState extends State<InterfaceScaleControl> {
-  bool _focused = false;
   double get value => widget.value;
   double get renderedScale => widget.renderedScale;
   ValueChanged<double> get onChanged => widget.onChanged;
@@ -84,7 +83,6 @@ class _InterfaceScaleControlState extends State<InterfaceScaleControl> {
     final next = InterfaceScaleSteps.next(value);
     final extent = InterfaceScaleSteps.targetExtent(renderedScale);
     final percent = InterfaceScaleSteps.percent(value);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
 
     Widget button(
       String key,
@@ -135,156 +133,21 @@ class _InterfaceScaleControlState extends State<InterfaceScaleControl> {
               ),
             ],
           ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              const thumb = 22.0;
-              final trackWidth = math.max(1.0, width - thumb);
-              final fraction =
-                  (value - InterfaceScaleSteps.min) /
-                  (InterfaceScaleSteps.max - InterfaceScaleSteps.min);
-              final showThumb = fraction >= -1e-10 && fraction <= 1 + 1e-10;
-              final displayFraction = fraction.clamp(0.0, 1.0);
-              void update(Offset position) => onChanged(
-                InterfaceScaleSteps.atFraction(
-                  rtl
-                      ? 1 - (position.dx - thumb / 2) / trackWidth
-                      : (position.dx - thumb / 2) / trackWidth,
-                ),
-              );
-              void updateGlobal(BuildContext context, Offset globalPosition) {
-                // Gesture events retain their pointer-down transform. Resolve
-                // against the live render box as dragging changes root scale.
-                final box = context.findRenderObject()! as RenderBox;
-                update(box.globalToLocal(globalPosition));
-              }
-
-              void increase() {
-                if (next != null) onChanged(next);
-              }
-
-              void decrease() {
-                if (previous != null) onChanged(previous);
-              }
-
-              return CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.arrowRight): rtl
-                      ? decrease
-                      : increase,
-                  const SingleActivator(LogicalKeyboardKey.arrowUp): increase,
-                  const SingleActivator(LogicalKeyboardKey.arrowLeft): rtl
-                      ? increase
-                      : decrease,
-                  const SingleActivator(LogicalKeyboardKey.arrowDown): decrease,
-                  const SingleActivator(LogicalKeyboardKey.home): () =>
-                      onChanged(InterfaceScaleSteps.min),
-                  const SingleActivator(LogicalKeyboardKey.end): () =>
-                      onChanged(InterfaceScaleSteps.max),
-                },
-                child: Focus(
-                  onFocusChange: (focused) =>
-                      setState(() => _focused = focused),
-                  child: Builder(
-                    builder: (context) => Semantics(
-                      key: const ValueKey('interface-scale-slider'),
-                      slider: true,
-                      label: title,
-                      value: percent,
-                      increasedValue: next == null
-                          ? null
-                          : InterfaceScaleSteps.percent(next),
-                      decreasedValue: previous == null
-                          ? null
-                          : InterfaceScaleSteps.percent(previous),
-                      onIncrease: next == null ? null : increase,
-                      onDecrease: previous == null ? null : decrease,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (details) {
-                          Focus.of(context).requestFocus();
-                          updateGlobal(context, details.globalPosition);
-                        },
-                        onHorizontalDragStart: (details) {
-                          Focus.of(context).requestFocus();
-                          updateGlobal(context, details.globalPosition);
-                        },
-                        onHorizontalDragUpdate: (details) =>
-                            updateGlobal(context, details.globalPosition),
-                        child: DecoratedBox(
-                          key: const ValueKey('interface-scale-focus-ring'),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.control,
-                            ),
-                            border: _focused
-                                ? Border.all(color: colors.linkBlue, width: 2)
-                                : null,
-                          ),
-                          child: SizedBox(
-                            height: extent,
-                            child: Stack(
-                              alignment: Alignment.centerLeft,
-                              children: [
-                                Positioned(
-                                  left: thumb / 2,
-                                  right: thumb / 2,
-                                  child: Container(
-                                    height: 4,
-                                    color: colors.divider,
-                                  ),
-                                ),
-                                for (
-                                  var index = 0;
-                                  index <= InterfaceScaleSteps.divisions;
-                                  index++
-                                )
-                                  Positioned(
-                                    left:
-                                        thumb / 2 +
-                                        trackWidth *
-                                            index /
-                                            InterfaceScaleSteps.divisions -
-                                        1,
-                                    child: Container(
-                                      width: 2,
-                                      height: 8,
-                                      color: colors.textTertiary,
-                                    ),
-                                  ),
-                                if (showThumb)
-                                  Positioned(
-                                    left:
-                                        (rtl
-                                            ? 1 - displayFraction
-                                            : displayFraction) *
-                                        trackWidth,
-                                    child: Container(
-                                      key: const ValueKey(
-                                        'interface-scale-thumb',
-                                      ),
-                                      width: thumb,
-                                      height: thumb,
-                                      decoration: BoxDecoration(
-                                        color: colors.card,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: colors.linkBlue,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+          SizedBox(
+            height: math.max(44, extent),
+            child: AppSettingsSlider(
+              key: const ValueKey('interface-scale-slider'),
+              thumbKey: const ValueKey('interface-scale-thumb'),
+              compact: true,
+              value: value,
+              min: InterfaceScaleSteps.min,
+              max: InterfaceScaleSteps.max,
+              divisions: InterfaceScaleSteps.divisions,
+              semanticLabel: title,
+              semanticValue: percent,
+              semanticValueFormatter: InterfaceScaleSteps.percent,
+              onChanged: onChanged,
+            ),
           ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
