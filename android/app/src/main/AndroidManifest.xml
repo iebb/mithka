@@ -140,8 +140,8 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:taskAffinity="ad.neko.mithka"
             android:grantUriPermissions="true"
             android:theme="@style/LaunchTheme"
             android:screenOrientation="fullUser"

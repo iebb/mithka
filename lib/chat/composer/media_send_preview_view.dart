@@ -764,72 +764,74 @@ class _MediaSendPreviewViewState extends State<MediaSendPreviewView> {
       );
 
   Widget _sendAsFileControl(AppColors c) {
-    return AppInteractiveSurface(
-      key: const ValueKey('mediaPreviewSendAsFile'),
-      semanticLabel: AppStrings.t(AppStringKeys.composerSendAsFile),
-      toggled: _sendAsFile,
-      onTap: () => setState(() => _sendAsFile = !_sendAsFile),
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: _sendAsFile
-              ? AppTheme.brand.withValues(alpha: 0.12)
-              : c.insetFill,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: AppInteractiveSurface(
+        key: const ValueKey('mediaPreviewSendAsFile'),
+        semanticLabel: AppStrings.t(AppStringKeys.composerSendAsFile),
+        toggled: _sendAsFile,
+        onTap: () => setState(() => _sendAsFile = !_sendAsFile),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
             color: _sendAsFile
-                ? AppTheme.brand.withValues(alpha: 0.42)
-                : c.divider,
-            width: 0.8,
+                ? AppTheme.brand.withValues(alpha: 0.12)
+                : c.insetFill,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: _sendAsFile
+                  ? AppTheme.brand.withValues(alpha: 0.42)
+                  : c.divider,
+              width: 0.8,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: _sendAsFile
-                    ? AppTheme.brand
-                    : AppTheme.brand.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(9),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _sendAsFile
+                      ? AppTheme.brand
+                      : AppTheme.brand.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: AppIcon(
+                  _sendAsFile ? HeroAppIcons.check : HeroAppIcons.folder,
+                  size: 18,
+                  color: _sendAsFile ? Colors.white : AppTheme.brand,
+                ),
               ),
-              child: AppIcon(
-                _sendAsFile ? HeroAppIcons.check : HeroAppIcons.folder,
-                size: 18,
-                color: _sendAsFile ? Colors.white : AppTheme.brand,
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppStringKeys.composerSendAsFile.l10n(context),
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStringKeys.composerSendAsFile.l10n(context),
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    AppStringKeys.composerSendAsFileDescription.l10n(context),
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 12,
-                      height: 1.2,
+                    const SizedBox(height: 2),
+                    Text(
+                      AppStringKeys.composerSendAsFileDescription.l10n(context),
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 12,
+                        height: 1.2,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
