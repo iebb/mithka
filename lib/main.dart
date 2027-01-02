@@ -1143,6 +1143,16 @@ class _MithkaAppState extends State<MithkaApp> with WidgetsBindingObserver {
             // the auth gate (and its add-account crossfade) survives the
             // slot change instead of being torn down with this subtree.
             home: const ContentView(),
+            // Root-navigator guard: system intents, deep links, and
+            // notifications may push named routes this MaterialApp never
+            // declares. Without onUnknownRoute, release strips the
+            // assert in WidgetsAppState._onUnknownRoute and the null
+            // check on `widget.onUnknownRoute` throws. Fall back to
+            // ContentView instead of crashing.
+            onUnknownRoute: (RouteSettings settings) => MaterialPageRoute<void>(
+              builder: (_) => const ContentView(),
+              settings: settings,
+            ),
           );
         },
       ),

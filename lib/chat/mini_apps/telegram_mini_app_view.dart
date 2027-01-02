@@ -1148,10 +1148,12 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _sendThemeEvent() {
+    if (!mounted) return Future.value();
     return _emitEvent('theme_changed', {'theme_params': _themeParams()});
   }
 
   Future<void> _sendViewportEvent({bool isExpanded = true}) {
+    if (!mounted) return Future.value();
     final size = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
     final height = (size.height - padding.top - padding.bottom).round();
@@ -1164,6 +1166,7 @@ class _TelegramMiniAppViewState extends State<TelegramMiniAppView>
   }
 
   Future<void> _sendSafeAreaEvent() {
+    if (!mounted) return Future.value();
     final padding = MediaQuery.paddingOf(context);
     final data = {
       'top': padding.top.round(),

@@ -178,6 +178,15 @@ class FilterRulePackStore extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Async loads (the deferred startup read, a catalog refresh, downloads)
+  /// can finish after [dispose] ran; drop the notification instead of
+  /// tripping ChangeNotifier's used-after-disposed assertion.
+  @override
+  void notifyListeners() {
+    if (_isDisposed) return;
+    super.notifyListeners();
+  }
+
   /// Loads the catalog: on-disk cache first, then the channel, falling back to
   /// the cache when the channel is unreachable (offline). [forceRefresh] skips
   /// the cache read and re-fetches from the channel.
@@ -417,6 +426,7 @@ class FilterRulePackStore extends ChangeNotifier {
       final cacheFile = await _catalogCacheFile();
       if (await cacheFile.exists()) {
         final cached = await _readCachedPacks(cacheFile);
+        if (_isDisposed) return;
         if (cached != null && cached.packs.isNotEmpty) {
           _adoptPacks(cached.packs, combined: cached.combined);
           notifyListeners();
@@ -447,6 +457,7 @@ class FilterRulePackStore extends ChangeNotifier {
       }
     }
     await _refreshCacheFromDisk();
+    if (_isDisposed) return;
     syncPackRules();
     notifyListeners();
   }

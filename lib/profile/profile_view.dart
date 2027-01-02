@@ -802,6 +802,7 @@ class _ProfileViewState extends State<ProfileView> {
                 onTap: () => _root.push(
                   MaterialPageRoute(builder: (_) => const SettingsView()),
                 ),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: _barItem(
                   HeroAppIcons.gear,
                   AppStrings.t(AppStringKeys.profileSettings),
@@ -831,6 +832,9 @@ class _ProfileViewState extends State<ProfileView> {
                                 MaterialPageRoute(
                                   builder: (_) => const GhostModeSettingsView(),
                                 ),
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
                               ),
                               child: _ghostBarItem(context),
                             ),
