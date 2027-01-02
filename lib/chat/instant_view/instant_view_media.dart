@@ -766,6 +766,7 @@ class IvEmbeddedView extends StatelessWidget {
     final poster = block.poster;
     return AppInteractiveSurface(
       onTap: block.url.isEmpty ? null : () => openIvUrl(context, block.url),
+      borderRadius: BorderRadius.circular(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

@@ -2730,6 +2730,7 @@ class _ChatListViewState extends State<ChatListView>
     return AppInteractiveSurface(
       key: key,
       pressFeedback: false,
+      borderRadius: BorderRadius.circular(14),
       onTap: () => _selectFilter(filter),
       onLongPress: () => _showFolderMenu(filter, _folderTabRect(key)),
       onSecondaryTap: () => _showFolderMenu(filter, _folderTabRect(key)),

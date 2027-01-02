@@ -5686,6 +5686,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         _setPanel(_Panel.none);
         item.$3();
       },
+      borderRadius: BorderRadius.circular(11),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -7486,6 +7487,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     bool recent = false,
   }) => AppInteractiveSurface(
     key: ValueKey(search ? 'stickerSearch-${item.id}' : 'sticker-${item.id}'),
+    borderRadius: BorderRadius.circular(AppRadius.md),
     onTap: () => unawaited(_sendStickerItem(item)),
     onLongPress: () => _showStickerTileActions(item, isRecentTile: recent),
     onSecondaryTap: () => _showStickerTileActions(item, isRecentTile: recent),
@@ -7494,6 +7496,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   Widget _gifTile(GifItem item, {bool search = false}) => AppInteractiveSurface(
     key: ValueKey(search ? 'gifSearch-${item.id}' : 'gif-${item.id}'),
+    borderRadius: BorderRadius.circular(AppRadius.md),
     onTap: () => unawaited(_sendGifItem(item)),
     onLongPress: () => _showGifTileActions(item),
     onSecondaryTap: () => _showGifTileActions(item),

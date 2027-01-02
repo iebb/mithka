@@ -131,6 +131,7 @@ class _StoryActionTile extends StatelessWidget {
     final c = context.colors;
     return AppInteractiveSurface(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: SizedBox(
         width: 76,
         child: Column(
@@ -237,6 +238,7 @@ class _StoryGroupTile extends StatelessWidget {
           '${group.name}, ${context.l10n.t(group.hasUnread ? AppStringKeys.storiesCountNew : AppStringKeys.storiesCountViewed, {'value1': group.storyIds.length})}',
 
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: SizedBox(
         width: 76,
         child: Column(

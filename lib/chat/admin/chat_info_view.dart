@@ -545,6 +545,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
       decoration: _card,
       child: AppInteractiveSurface(
         onTap: _vm.isGroup ? _openQR : _openPeerProfile,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
           child: Row(
@@ -1074,6 +1075,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     final c = context.colors;
     return AppInteractiveSurface(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

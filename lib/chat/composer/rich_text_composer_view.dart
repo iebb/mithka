@@ -2819,7 +2819,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       excludeSemantics: true,
       child: AppInteractiveSurface(
         key: const ValueKey('richTextComposerClose'),
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         onTap: _close,
         child: SizedBox(
           width: 44,
@@ -2861,6 +2861,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       child: AppInteractiveSurface(
         key: const ValueKey('richTextComposerSubmit'),
         onTap: enabled ? _submit : null,
+        borderRadius: BorderRadius.circular(16),
         child: SizedBox(
           height: height,
           child: Center(

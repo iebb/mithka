@@ -1575,6 +1575,7 @@ class _StickerSetManageViewState extends State<StickerSetManageView> {
           : _editMode
           ? () => _toggleCellSelection(index)
           : () => _stickerActions(index),
+      borderRadius: BorderRadius.circular(10),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -2045,6 +2046,7 @@ class _StickerDraftEditorViewState extends State<StickerDraftEditorView> {
                         setState(() => _mask = result);
                       }
                     },
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     child: _section(
                       colors,
                       children: [

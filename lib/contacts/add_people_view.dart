@@ -402,6 +402,7 @@ class _AddPeopleViewState extends State<AddPeopleView> {
             for (final o in options)
               AppInteractiveSurface(
                 onTap: o.$3,
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

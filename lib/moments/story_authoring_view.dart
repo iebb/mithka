@@ -1076,6 +1076,7 @@ class _StoryAuthoringViewState extends State<StoryAuthoringView> {
     semanticLabel: label,
 
     onTap: onTap,
+    borderRadius: BorderRadius.circular(AppRadius.pill),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [

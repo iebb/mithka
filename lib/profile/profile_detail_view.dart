@@ -1575,6 +1575,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                     : (_isBot && _botCanBeEdited
                           ? () => unawaited(_openBotEdit())
                           : null),
+                borderRadius: BorderRadius.circular(40),
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,

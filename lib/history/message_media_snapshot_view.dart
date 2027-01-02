@@ -134,7 +134,11 @@ class _MediaSnapshotViewState extends State<MediaSnapshotView> {
     }
     final onTap = widget.onTap;
     if (onTap == null) return body;
-    return AppInteractiveSurface(onTap: onTap, child: body);
+    return AppInteractiveSurface(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(widget.cornerRadius),
+      child: body,
+    );
   }
 
   Widget _image(BuildContext context, String path) {

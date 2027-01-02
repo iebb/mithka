@@ -1175,6 +1175,7 @@ class _OwnedSchedulePickerState extends State<_OwnedSchedulePicker> {
         final c = context.colors;
         return AppInteractiveSurface(
           onTap: enabled ? () => _selectDay(day) : null,
+          borderRadius: BorderRadius.circular(16),
           child: Center(
             child: Container(
               width: 32,
