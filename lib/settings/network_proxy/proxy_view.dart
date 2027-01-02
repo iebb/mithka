@@ -1611,11 +1611,15 @@ class _ProxyViewState extends State<ProxyView> {
           ),
           child: Row(
             children: [
-              Text(
-                AppStrings.t(AppStringKeys.proxySavedSection),
-                style: TextStyle(
-                  fontSize: AppTextSize.footnote,
-                  color: context.colors.textSecondary,
+              Flexible(
+                child: Text(
+                  AppStrings.t(AppStringKeys.proxySavedSection),
+                  style: TextStyle(
+                    fontSize: AppTextSize.footnote,
+                    color: context.colors.textSecondary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
                 ),
               ),
               const Spacer(),

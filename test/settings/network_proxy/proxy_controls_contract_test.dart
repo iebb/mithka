@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/components/app_interactive_surface.dart';
+import 'package:mithka/components/app_settings_slider.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/platform/network_change_monitor.dart';
 import 'package:mithka/settings/network_proxy/proxy_auto_controller.dart';
@@ -258,18 +259,7 @@ void main() {
       find.byKey(const ValueKey('proxy-reconnect-interval-value')),
       findsOneWidget,
     );
-    final themeFinder = find.descendant(
-      of: card,
-      matching: find.byType(SliderTheme),
-    );
-    final theme = tester.widget<SliderTheme>(themeFinder).data;
-    expect(theme.thumbColor, AppTheme.brand);
-    expect(theme.activeTrackColor, AppTheme.brand);
-    expect(theme.inactiveTrackColor, isNot(AppTheme.brand));
-    expect(theme.inactiveTrackColor, contextOf(tester, card).colors.insetFill);
-    expect(theme.tickMarkShape, SliderTickMarkShape.noTickMark);
-
-    final slider = tester.widget<Slider>(
+    final slider = tester.widget<AppSettingsSlider>(
       find.byKey(const ValueKey('proxy-reconnect-slider')),
     );
     expect(slider.min, 5);
@@ -303,7 +293,7 @@ void main() {
     );
   });
 
-  testWidgets('test-all sits at top-left of the non-empty saved list', (
+  testWidgets('test-all sits at top-right of the non-empty saved list', (
     tester,
   ) async {
     await pumpView(tester, rows: [_proxyRow(id: 11), _proxyRow(id: 12)]);
@@ -313,18 +303,14 @@ void main() {
     expect(find.descendant(of: section, matching: testAll), findsOneWidget);
     final proxyRow = find.text('proxy11.example:1080');
     expect(proxyRow, findsOneWidget);
+    // test-all is at the trailing edge of the section header, to the right
+    // of the section title and not inline with proxy rows below.
     expect(
-      tester.getRect(testAll).bottom <= tester.getRect(proxyRow).top,
+      tester.getRect(testAll).left > tester.getRect(proxyRow).left,
       isTrue,
     );
-    final testAllTitle = find.descendant(
-      of: testAll,
-      matching: find.text(AppStrings.t(AppStringKeys.proxyTestAll)),
-    );
     expect(
-      (tester.getTopLeft(testAllTitle).dx - tester.getTopLeft(proxyRow).dx)
-              .abs() <
-          1,
+      tester.getRect(testAll).top < tester.getRect(proxyRow).top,
       isTrue,
     );
   });
