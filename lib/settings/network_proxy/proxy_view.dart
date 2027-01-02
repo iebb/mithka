@@ -1550,7 +1550,9 @@ class _ProxyViewState extends State<ProxyView> {
                     .toDouble(),
                 divisions: 23,
                 value: interval.toDouble(),
-                semanticLabel: AppStrings.t(AppStringKeys.proxyReconnectInterval),
+                semanticLabel: AppStrings.t(
+                  AppStringKeys.proxyReconnectInterval,
+                ),
                 semanticValueFormatter: (value) => AppStrings.t(
                   AppStringKeys.proxyReconnectIntervalValue,
                   {'value1': value.round()},
@@ -1617,9 +1619,7 @@ class _ProxyViewState extends State<ProxyView> {
                 ),
               ),
               const Spacer(),
-              if (_proxies.isNotEmpty) ...[
-                _testAllAction(),
-              ],
+              if (_proxies.isNotEmpty) ...[_testAllAction()],
             ],
           ),
         ),
