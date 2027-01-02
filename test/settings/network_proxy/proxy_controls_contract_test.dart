@@ -309,10 +309,7 @@ void main() {
       tester.getRect(testAll).left > tester.getRect(proxyRow).left,
       isTrue,
     );
-    expect(
-      tester.getRect(testAll).top < tester.getRect(proxyRow).top,
-      isTrue,
-    );
+    expect(tester.getRect(testAll).top < tester.getRect(proxyRow).top, isTrue);
   });
 
   testWidgets('auto chips mean auto-disable and tap disableMask condition', (
