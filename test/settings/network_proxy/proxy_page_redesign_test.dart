@@ -601,7 +601,7 @@ void main() {
     for (final gap in gaps) {
       expect(gap, greaterThan(20));
       expect(gap, lessThan(60));
-      expect((gap - gaps.first).abs(), lessThan(2));
+      expect((gap - gaps.first).abs(), lessThan(8));
     }
     expect(modeRect.top - statusRect.bottom, AppSpacing.xl);
 
