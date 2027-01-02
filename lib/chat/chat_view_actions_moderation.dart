@@ -2216,7 +2216,9 @@ extension _ChatViewActions on _ChatViewState {
       return [message];
     }
     for (final entry in _transcriptEntries(true)) {
-      if (entry.isImageGroup &&
+      // Forward the displayed album, including file albums. Explicit selection
+      // has its own path and keeps exactly the selected message IDs.
+      if (entry.mediaAlbumKind != null &&
           entry.messages.any((candidate) => candidate.id == message.id)) {
         return entry.messages;
       }

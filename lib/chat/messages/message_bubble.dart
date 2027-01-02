@@ -65,6 +65,7 @@ import '../media/file_opener.dart';
 import '../media/inline_video_autoplay.dart';
 import '../media/looping_video_view.dart';
 import '../media/music_player_controller.dart';
+import '../media/video_poster_fallback.dart';
 import '../media/voice_audio.dart';
 import '../message_parts.dart';
 import '../stickers/animated_sticker_view.dart';
@@ -6912,12 +6913,16 @@ class _MessageBubbleState extends State<_ScopedMessageBubble>
                     : message.image != null
                     ? TDImage(
                         photo: message.image,
+                        accountSlot: widget.bubble.accountSlot,
                         cornerRadius: 0,
                         cacheWidth: _cachePx(size.width),
                         cacheHeight: _cachePx(size.height),
                         showProgress: true,
                       )
-                    : Container(color: Colors.black26),
+                    : VideoPosterFallback(
+                        file: message.video!,
+                        accountSlot: widget.bubble.accountSlot,
+                      ),
               ),
               // Play button.
               if (!inline)

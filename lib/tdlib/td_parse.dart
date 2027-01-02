@@ -593,21 +593,34 @@ abstract final class TDParse {
     Map<String, dynamic>? video, [
     Map<String, dynamic>? fallback,
   ]) {
+    // TDLib sends the uploader's cover alongside the video, even when the
+    // video itself has no thumbnail. Keep the video's playback dimensions.
+    final cover = fallback?.obj('cover');
+    final poster = photoAttachment(cover).image;
     if (video == null) {
       return MediaAttachment(
+        image: poster,
         width: fallback?.integer('width'),
         height: fallback?.integer('height'),
         videoDuration: fallback?.integer('duration'),
       );
     }
-    final mini = decodeMiniThumb(video.obj('minithumbnail'));
+    final mini =
+        poster?.miniThumb ??
+        decodeMiniThumb(cover?.obj('minithumbnail')) ??
+        decodeMiniThumb(video.obj('minithumbnail'));
+    poster?.miniThumb ??= mini;
     return MediaAttachment(
-      image: fileRef(video.obj('thumbnail')?.obj('file'), miniThumb: mini),
+      image:
+          poster ??
+          fileRef(video.obj('thumbnail')?.obj('file'), miniThumb: mini),
       video: fileRef(
         video.obj('video'),
+        miniThumb: mini,
         fileName: video.str('file_name'),
         mimeType: video.str('mime_type'),
       ),
+      videoFileSize: _fileSize(video.obj('video')),
       videoDuration: video.integer('duration') ?? fallback?.integer('duration'),
       width: video.integer('width') ?? fallback?.integer('width'),
       height: video.integer('height') ?? fallback?.integer('height'),
@@ -2812,7 +2825,7 @@ abstract final class TDParse {
   static MediaAttachment _paidMediaAttachment(Map<String, dynamic> media) {
     return switch (media.type) {
       'paidMediaPhoto' => photoAttachment(media.obj('photo')),
-      'paidMediaVideo' => videoAttachment(media.obj('video')),
+      'paidMediaVideo' => videoAttachment(media.obj('video'), media),
       _ => const MediaAttachment(),
     };
   }
@@ -2872,25 +2885,7 @@ abstract final class TDParse {
           );
         }
       case 'messageVideo':
-        final video = content.obj('video');
-        if (video != null) {
-          final mini = decodeMiniThumb(video.obj('minithumbnail'));
-          return MediaAttachment(
-            image: fileRef(
-              video.obj('thumbnail')?.obj('file'),
-              miniThumb: mini,
-            ),
-            video: fileRef(
-              video.obj('video'),
-              fileName: video.str('file_name'),
-              mimeType: video.str('mime_type'),
-            ),
-            videoDuration: video.integer('duration'),
-            videoFileSize: _fileSize(video.obj('video')),
-            width: video.integer('width'),
-            height: video.integer('height'),
-          );
-        }
+        return videoAttachment(content.obj('video'), content);
       case 'messageVideoNote':
         final note = content.obj('video_note');
         if (note != null) {

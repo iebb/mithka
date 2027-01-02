@@ -15,12 +15,16 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mithka/auth/account_store.dart';
 import 'package:mithka/auth/auth_manager.dart';
+import 'package:mithka/chat/chat_picker_view.dart';
 import 'package:mithka/chat/chat_view.dart';
+import 'package:mithka/chat/composer/chat_input_bar.dart';
 import 'package:mithka/chat/messages/message_bubble.dart';
+import 'package:mithka/components/app_press_ripple.dart';
 import 'package:mithka/l10n/app_locale_controller.dart';
 import 'package:mithka/l10n/app_localizations.dart';
 import 'package:mithka/settings/ai_translation/translation_controller.dart';
 import 'package:mithka/tdlib/td_client.dart';
+import 'package:mithka/tdlib/td_models.dart';
 import 'package:mithka/theme/app_theme.dart';
 import 'package:mithka/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
@@ -60,6 +64,17 @@ void main() {
 
   final updates = StreamController<Map<String, dynamic>>.broadcast();
 
+  final sentBatches = <List<int>>[];
+  Map<String, dynamic> sendBatch(List<int> ids) {
+    sentBatches.add(ids);
+    return {
+      '@type': 'messages',
+      'messages': [
+        for (final id in ids) {'@type': 'message', 'id': id + 100},
+      ],
+    };
+  }
+
   setUpAll(() {
     TdClient.shared.configureProxy(
       TdClientProxyTransport(
@@ -93,6 +108,13 @@ void main() {
                       for (var id = _newest; id >= 1; id--) _message(id),
                     ],
                   },
+          'getMessageProperties' => {
+            '@type': 'messageProperties',
+            'can_be_forwarded': true,
+          },
+          'forwardMessages' => sendBatch(
+            List<int>.from(request['message_ids'] as List),
+          ),
           'getConnectionState' => {'@type': 'connectionStateReady'},
           _ => {'@type': 'ok'},
         },
@@ -109,12 +131,15 @@ void main() {
     await updates.close();
   });
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    Map<String, Object> settings = const {},
+  }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(settings);
     final prefs = await SharedPreferences.getInstance();
     final theme = ThemeController(prefs);
     final accounts = AccountStore(prefs);
@@ -207,6 +232,78 @@ void main() {
       (element.widget as MessageBubble).message.id,
   };
 
+  for (final grouped in [true, false]) {
+    testWidgets('forward respects document grouping (grouped: $grouped)', (
+      tester,
+    ) async {
+      sentBatches.clear();
+      await open(
+        tester,
+        settings: {
+          'doubleTapAction.incoming.v1': 'forward',
+          'groupImageMessages': grouped,
+        },
+      );
+      for (final id in [41, 42]) {
+        await deliver(tester, {
+          '@type': 'updateNewMessage',
+          'message': {
+            ..._message(id),
+            'date': 1700000000 + _newest * 21600 + id,
+            'media_album_id': '7007',
+            'sender_id': {'@type': 'messageSenderUser', 'user_id': _alice},
+            'content': {
+              '@type': 'messageDocument',
+              'document': {
+                'file_name': id == 41 ? 'preview.png' : 'files.zip',
+                'mime_type': id == 41 ? 'image/png' : 'application/zip',
+                'document': {'id': id, 'size': 12000},
+              },
+              'caption': {
+                '@type': 'formattedText',
+                'text': id == 42 ? 'files' : '',
+              },
+            },
+          },
+        });
+      }
+      final bubble = tester
+          .widgetList<MessageBubble>(find.byType(MessageBubble))
+          .firstWhere(
+            (b) => grouped ? b.groupedMedia.length == 2 : b.message.id == 41,
+          );
+      bubble.onDoubleTap!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final picker = find.byType(ChatPickerView);
+      Navigator.of(tester.element(picker)).pop(
+        ChatPickerResult(
+          chat: ChatSummary(
+            id: _chatId,
+            title: 'Group',
+            lastMessage: '',
+            lastMessageId: 42,
+            date: 1,
+            unreadCount: 0,
+            order: 1,
+            isMuted: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final vm = tester.widget<ChatInputBar>(find.byType(ChatInputBar)).vm;
+      final pending = vm.pendingForward!;
+      expect(pending.messages.map((m) => m.id), grouped ? [41, 42] : [41]);
+      expect(pending.hasCaption, grouped);
+      expect(sentBatches, isEmpty);
+      await vm.sendPendingForward();
+      expect(sentBatches.single, grouped ? [41, 42] : [41]);
+      expect(vm.pendingForward, isNull);
+      await close(tester);
+    });
+  }
+
   testWidgets('scrolling moves the overlays and rebuilds no bubble', (
     tester,
   ) async {
@@ -233,6 +330,15 @@ void main() {
     expect(rebuilt, isEmpty);
     expect(dateShown, isTrue);
     expect(jump, findsOneWidget);
+    final feedback = find.descendant(
+      of: jump,
+      matching: find.byType(AppPressRipple),
+    );
+    expect(feedback, findsOneWidget);
+    expect(
+      tester.widget<AppPressRipple>(feedback).borderRadius,
+      BorderRadius.circular(tester.getSize(jump).width / 2),
+    );
 
     await gesture.up();
     for (var i = 0; i < 10; i++) {

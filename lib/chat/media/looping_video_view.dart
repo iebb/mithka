@@ -373,6 +373,12 @@ class _LoopingVideoViewState extends State<LoopingVideoView>
             cornerRadius: 0,
             fit: widget.fit,
             showProgress: widget.showDownloadProgress,
+          )
+        else if (widget.file.miniThumb case final mini?)
+          Image.memory(
+            mini,
+            fit: widget.fit,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         if (controller != null &&
             controller.value.isInitialized &&

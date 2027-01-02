@@ -197,6 +197,57 @@ void main() {
     await _settleFrames(tester);
   });
 
+  test('a video cover is independent of its ordinary thumbnail', () {
+    final video = {
+      'width': 1920,
+      'height': 1080,
+      'duration': 662,
+      'video': {'id': 888, 'expected_size': 87000000},
+    };
+    final cover = {
+      'minithumbnail': {'data': base64Thumbnail},
+      'sizes': [
+        {
+          'width': 320,
+          'height': 180,
+          'photo': {'id': 12},
+        },
+        {
+          'width': 1280,
+          'height': 720,
+          'photo': {'id': 13},
+        },
+      ],
+    };
+    final parsed = TDParse.mediaAttachment({
+      '@type': 'messageVideo',
+      'video': video,
+      'cover': cover,
+    });
+    expect(parsed.image?.id, 13);
+    expect(parsed.image?.thumbnail?.id, 12);
+    expect(parsed.image?.miniThumb, isNotNull);
+    expect(parsed.video?.id, 888);
+    expect(parsed.videoFileSize, 87000000);
+    expect(
+      [parsed.width, parsed.height, parsed.videoDuration],
+      [1920, 1080, 662],
+    );
+    final withThumb = {
+      ...video,
+      'thumbnail': {
+        'file': {'id': 15},
+      },
+    };
+    expect(TDParse.videoAttachment(withThumb, {'cover': cover}).image?.id, 13);
+    expect(
+      TDParse.videoAttachment(withThumb, {
+        'cover': {'sizes': []},
+      }).image?.id,
+      15,
+    );
+  });
+
   test('messageVideo parse carries thumbnail and minithumbnail', () {
     Map<String, dynamic> videoContent({
       required bool withMinithumbnail,
@@ -234,6 +285,7 @@ void main() {
     });
     expect(miniOnly.image, isNull);
     expect(miniOnly.video?.id, 888);
+    expect(miniOnly.video?.miniThumb, isNotNull);
 
     final thumbOnly = TDParse.mediaAttachment({
       '@type': 'messageVideo',
