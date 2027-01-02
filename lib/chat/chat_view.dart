@@ -4984,6 +4984,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       AppInteractiveSurface(
         key: const ValueKey('chatHeaderTitle'),
         onTap: _openChatDetails,
+        pressFeedback: false,
         child: content,
       ),
       answersClicks: true,

@@ -704,6 +704,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
         children: [
           AppInteractiveSurface(
             onTap: _openMembers,
+            pressFeedback: false,
             child: Row(
               children: [
                 // The label flexes: with a subtitle count beside it, a long
@@ -801,6 +802,7 @@ class _ChatInfoViewState extends State<ChatInfoView> {
     final c = context.colors;
     return AppInteractiveSurface(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
