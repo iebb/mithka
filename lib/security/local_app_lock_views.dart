@@ -2322,6 +2322,7 @@ class _BiometricTextButton extends StatelessWidget {
       button: true,
       child: AppInteractiveSurface(
         onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(24),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
           decoration: lockScreenStyle

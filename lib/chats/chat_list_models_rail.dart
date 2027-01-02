@@ -155,6 +155,7 @@ class ChatFolderRail extends StatelessWidget {
               ),
               child: AppInteractiveSurface(
                 key: keyForFolder?.call(filter.folderId),
+                pressFeedback: false,
                 semanticLabel: filter.title.l10n(context),
                 selected: filter.folderId == selectedFolderId,
                 borderRadius: BorderRadius.circular(AppRadius.control),

@@ -167,7 +167,7 @@ class CommunityAvatarBadge extends StatelessWidget {
     return AppInteractiveSurface(
       key: const ValueKey('community-avatar-badge'),
       semanticLabel: AppStrings.t(AppStringKeys.communityTitle),
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       onTap: onTap,
       child: SizedBox(
         width: size + hitSlop,

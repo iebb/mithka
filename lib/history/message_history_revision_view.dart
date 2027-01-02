@@ -179,6 +179,7 @@ class _RevisionBubble extends StatelessWidget {
     return AppInteractiveSurface(
       onLongPress: copy,
       onSecondaryTap: copy,
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         padding: const EdgeInsets.all(12),

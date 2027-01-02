@@ -228,6 +228,7 @@ class _BusinessIntroStickerPickerViewState
                       final sticker = stickers[index];
                       return AppInteractiveSurface(
                         onTap: () => Navigator.of(context).pop(sticker),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                         child: StickerPreview(item: sticker),
                       );
                     },

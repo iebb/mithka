@@ -106,6 +106,11 @@ class BackgroundUpdate extends ChangeNotifier {
     }
   }
 
+  /// Hands the staged package to the platform installer.
+  ///
+  /// Platforms whose install future returns while the app stays alive (such
+  /// as Android's system installer handoff) restore [UpdatePhase.ready]
+  /// afterwards so the user can retry after cancelling the system prompt.
   Future<void> install(BuildContext context) async {
     final staged = _staged;
     if (phase != UpdatePhase.ready || staged == null || !context.mounted) {
@@ -114,6 +119,9 @@ class BackgroundUpdate extends ChangeNotifier {
     _set(UpdatePhase.installing);
     try {
       await staged.install(context);
+      if (_phase == UpdatePhase.installing && identical(_staged, staged)) {
+        _set(UpdatePhase.ready);
+      }
     } catch (_) {
       await staged.discard();
       _staged = null;

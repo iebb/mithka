@@ -1267,7 +1267,7 @@ class _StoryManagementViewState extends State<StoryManagementView> {
     required String semanticsLabel,
   }) => AppInteractiveSurface(
     semanticLabel: semanticsLabel,
-    borderRadius: BorderRadius.circular(AppRadius.md),
+    borderRadius: BorderRadius.circular(AppRadius.pill),
     onTap: onTap,
     child: SizedBox(
       width: 36,

@@ -290,6 +290,7 @@ class _PostMusicCard extends StatelessWidget {
                 final canPlay = sameAccount && music.file != null;
                 return AppInteractiveSurface(
                   key: ValueKey('moments-music-play-${message.id}'),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   semanticLabel:
                       (playing
                               ? AppStringKeys.musicPlayerPause

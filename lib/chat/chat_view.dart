@@ -2404,6 +2404,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       child: AppInteractiveSurface(
         key: ValueKey('blocked-message-run-$runId'),
         onTap: () => setState(() => _expandedBlockedRunIds.add(runId)),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 28, 4),
           child: Container(
@@ -4984,6 +4985,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
       AppInteractiveSurface(
         key: const ValueKey('chatHeaderTitle'),
         onTap: _openChatDetails,
+        pressFeedback: false,
         child: content,
       ),
       answersClicks: true,
@@ -6017,7 +6019,7 @@ class _ChatViewState extends State<ChatView> with TickerProviderStateMixin {
     final rowSelector = AppInteractiveSurface(
       semanticLabel: AppStrings.t(AppStringKeys.chatSelectMessage),
       key: ValueKey('message-row-selection-${entry.last.id}'),
-      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       onTap: () => _toggleSelection(selectable),
       child: Padding(
         padding: const EdgeInsets.all(8),

@@ -428,6 +428,7 @@ extension _ImageEditControls on _ImageEditViewState {
             semanticValue:
                 '#${color.toARGB32().toRadixString(16).substring(2)}',
             onTap: () => _change(() => _ink = color),
+            borderRadius: BorderRadius.circular(22),
             child: SizedBox(
               height: 44,
               child: Center(

@@ -32,6 +32,7 @@ class AppInteractiveSurface extends StatefulWidget {
     this.showHover = true,
     this.hoverColor,
     this.showFocusRing = true,
+    this.pressFeedback = true,
   });
 
   final Widget child;
@@ -55,6 +56,10 @@ class AppInteractiveSurface extends StatefulWidget {
   /// Replaces the neutral hover tint where that would blend into the page.
   final Color? hoverColor;
   final bool showFocusRing;
+
+  /// Whether a press paints the expanding ripple overlay. Controls that draw
+  /// their own selection highlight (such as folder tabs) can opt out.
+  final bool pressFeedback;
 
   @override
   State<AppInteractiveSurface> createState() => _AppInteractiveSurfaceState();
@@ -98,44 +103,45 @@ class _AppInteractiveSurfaceState extends State<AppInteractiveSurface> {
         ? Border.all(color: colors.linkBlue, width: 2)
         : null;
 
-    final content = _isInteractive
-        ? AppPressRipple(
-            borderRadius: widget.borderRadius,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onTap: _canActivate ? widget.onTap : null,
-              onLongPress: widget.onLongPress,
-              // Nobody thinks to hold a mouse button down, so on a desktop a
-              // right-click reaches whatever a long press does.
-              onSecondaryTap:
-                  widget.onSecondaryTap ??
-                  (isDesktopTargetPlatform() ? widget.onLongPress : null),
-              child: Stack(
-                fit: StackFit.passthrough,
-                children: [
-                  widget.child,
-                  if (overlayColor.a > 0 || focusBorder != null)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: AnimatedContainer(
-                          duration: AppMotion.duration(
-                            context,
-                            AppMotion.quick,
-                          ),
-                          curve: AppMotion.standard,
-                          decoration: BoxDecoration(
-                            color: overlayColor,
-                            borderRadius: widget.borderRadius,
-                            border: focusBorder,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+    Widget pressable(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: _canActivate ? widget.onTap : null,
+      onLongPress: widget.onLongPress,
+      // Nobody thinks to hold a mouse button down, so on a desktop a
+      // right-click reaches whatever a long press does.
+      onSecondaryTap:
+          widget.onSecondaryTap ??
+          (isDesktopTargetPlatform() ? widget.onLongPress : null),
+      child: child,
+    );
+    final body = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        if (overlayColor.a > 0 || focusBorder != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: AppMotion.duration(context, AppMotion.quick),
+                curve: AppMotion.standard,
+                decoration: BoxDecoration(
+                  color: overlayColor,
+                  borderRadius: widget.borderRadius,
+                  border: focusBorder,
+                ),
               ),
             ),
-          )
+          ),
+      ],
+    );
+    final content = _isInteractive
+        ? widget.pressFeedback
+              ? AppPressRipple(
+                  borderRadius: widget.borderRadius,
+                  child: pressable(body),
+                )
+              : pressable(body)
         : widget.child;
 
     return Semantics(

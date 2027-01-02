@@ -24,7 +24,6 @@ import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../chat/media/file_opener.dart';
-import '../platform/app_exit.dart';
 import 'release_feed.dart';
 
 class AndroidUpdateException implements Exception {
@@ -61,6 +60,14 @@ class AndroidUpdateCancellation {
 /// Prefix every downloaded update package (and its `.part`) shares.
 const String updateFilePrefix = 'mithka-update-';
 
+/// APKs already handed to the system installer in this process.
+///
+/// PackageInstaller can read their content URIs asynchronously after the user
+/// returns to the app (Recents, split-screen, or an update-channel change), so
+/// in-process prune sweeps keep them until the process exits; the next launch
+/// prunes leftovers normally.
+final Set<String> _handedOffPackages = <String>{};
+
 /// Deletes update packages left behind by earlier versions.
 ///
 /// Every build downloaded its APK as `mithka-update-<asset name>` and nothing
@@ -68,7 +75,7 @@ const String updateFilePrefix = 'mithka-update-';
 /// plus a `.part` for every download the user backed out of. The check runs
 /// before anything is downloaded, so nothing in flight can be swept away;
 /// [keep] names the file the caller is about to write, for the prune that runs
-/// at the start of a download.
+/// at the start of a download. Files in [_handedOffPackages] are also kept.
 Future<void> pruneDownloadedUpdates({
   Directory? destination,
   String? keep,
@@ -79,7 +86,11 @@ Future<void> pruneDownloadedUpdates({
   } catch (_) {
     return;
   }
-  final protected = keep == null ? const <String>{} : {keep, '$keep.part'};
+  final protected = <String>{..._handedOffPackages};
+  if (keep != null) {
+    protected.add(keep);
+    protected.add('$keep.part');
+  }
   try {
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
@@ -375,15 +386,17 @@ class AndroidUpdateCancellationException implements Exception {
   const AndroidUpdateCancellationException();
 }
 
-/// Opens the verified package in the system installer, then leaves the process.
+/// Launches the system installer for the verified package and stays alive.
 ///
-/// A window of the OLD build stays in the task while the installer works; when
-/// the system replaces the package it kills that process, and the installer's
-/// 「打开」 then lands in a task whose activity has just died — the app flashes,
-/// quits, and starts again. Ending this process first makes that launch a plain
-/// cold start of the new build. Nothing is ended when the handoff failed (no
-/// handler, or the user declined the install permission): the app is still the
-/// only place the update can be retried from.
+/// The app process hosts the FileProvider serving the APK content URI, so
+/// calling `finishAndRemoveTask()` and killing the process after the launch
+/// tears down both the provider and the task before PackageInstaller can read
+/// the package. Android itself kills and replaces this process when the
+/// install completes. A refused handoff (no handler, or a declined install
+/// permission) returns false and likewise leaves the app running. Once the
+/// installer accepts the package, [path] is protected from in-process prune
+/// sweeps (including a later channel-change cancel or update check) while the
+/// external installer may still be reading it.
 typedef UpdateInstallerHandoff =
     Future<bool> Function(
       BuildContext context,
@@ -391,26 +404,14 @@ typedef UpdateInstallerHandoff =
       String? mimeType,
     });
 
-/// How long the handoff waits after the installer took the file before ending
-/// this process.
-///
-/// `startActivity` returns once the launch is dispatched, not once the
-/// installer's window exists. Killing the source process in the same breath
-/// can still abort that dispatch on some ROMs, so the exit gives the installer
-/// a moment to actually come up.
-const updateInstallerHandoffGrace = Duration(milliseconds: 600);
-
 Future<bool> handOffUpdateToInstaller(
   BuildContext context,
   String path, {
   UpdateInstallerHandoff open = openDownloadedFile,
-  Future<bool> Function() quit = quitAppProcess,
 }) async {
   final handedOff = await open(context, path, mimeType: apkMime);
-  if (!handedOff) return false;
-  await Future<void>.delayed(updateInstallerHandoffGrace);
-  await quit();
-  return true;
+  if (handedOff) _handedOffPackages.add(path);
+  return handedOff;
 }
 
 /// Fetches the release's `SHA256SUMS` and returns the digest for [name].

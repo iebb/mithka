@@ -562,6 +562,7 @@ class _BusinessLocationViewState extends State<_BusinessLocationView> {
           const SizedBox(height: 12),
           AppInteractiveSurface(
             onTap: _pickOnMap,
+            borderRadius: BorderRadius.circular(AppRadius.card),
             child: _editorCard(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -1156,6 +1157,7 @@ class _BusinessStartPageViewState extends State<_BusinessStartPageView> {
           _fieldLabel(AppStringKeys.businessSettingsGreetingSticker),
           AppInteractiveSurface(
             onTap: _chooseSticker,
+            borderRadius: BorderRadius.circular(AppRadius.card),
             child: _editorCard(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -1319,6 +1321,7 @@ class _BusinessChatLinksViewState extends State<_BusinessChatLinksView> {
                 final link = _links[index];
                 return AppInteractiveSurface(
                   onTap: () => _edit(link),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: _editorCard(
                     child: Padding(
                       padding: const EdgeInsets.all(14),

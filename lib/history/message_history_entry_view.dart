@@ -75,6 +75,7 @@ class MessageHistoryEntryView extends StatelessWidget {
     return AppInteractiveSurface(
       onLongPress: () => _copyEntry(context, entry),
       onSecondaryTap: () => _copyEntry(context, entry),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         padding: const EdgeInsets.all(12),
